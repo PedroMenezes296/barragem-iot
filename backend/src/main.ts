@@ -18,6 +18,9 @@ async function bootstrap() {
 
   const port = Number(configService.get('PORT') ?? 3000);
   const host = configService.get<string>('HOST') ?? '127.0.0.1';
+  const corsOrigin = configService.get<string>('CORS_ORIGIN') ?? 'http://localhost:3001';
+
+  app.enableCors({ origin: corsOrigin });
 
   console.log('Porta:', port);
   console.log('Host:', host);

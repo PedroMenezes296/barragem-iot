@@ -6,11 +6,13 @@ import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module.js';
 
 @Module({
-  imports: [ConfigModule.forRoot({
-    isGlobal: true,
-  }),
-  LeiturasModule,
-  PrismaModule],
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+    }),
+    LeiturasModule,
+    PrismaModule,
+  ],
   controllers: [AppController],
   providers: [AppService],
 })
