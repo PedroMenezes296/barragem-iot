@@ -21,7 +21,9 @@
     "test:debug": "vitest --inspect-brk --no-file-parallelism",
     "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
     "test:realtime": "npm run build && node test/realtime.integration.mjs",
-    "test:alarms": "npm run build && node test/alarms.integration.mjs"
+    "test:alarms": "npm run build && node test/alarms.integration.mjs",
+    "test:persistence": "npm run build && node --env-file=.env test/persistence.integration.mjs",
+    "api:export": "npm run build && node scripts/export-openapi.mjs"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

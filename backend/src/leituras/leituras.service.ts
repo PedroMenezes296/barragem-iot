@@ -3,8 +3,11 @@ import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateLeituraDto } from './dto/create-leitura.dto.js';
 import { LeiturasGateway } from './leituras.gateway.js';
-import { AlertasService } from '../alertas/alertas.service.js';
-import { calculateLevel } from '../alertas/sensor-level.js';
+import { AlertasService, classifyLevel } from '../alertas/alertas.service.js';
+import {
+  calculateLevel,
+  calculatePercentage,
+} from '../alertas/sensor-level.js';
 
 @Injectable()
 export class LeiturasService {
@@ -17,6 +20,12 @@ export class LeiturasService {
   // Salva uma nova leitura no MongoDB
   async create(dados: CreateLeituraDto) {
     return this.alertas.withConfiguration(async (config, recebidoEm) => {
+      const nivel = calculateLevel(
+        dados.idDispositivo,
+        dados.distanciaCm,
+        config,
+      );
+      const percentual = calculatePercentage(nivel, config.alturaCheioCm);
       const leitura = await this.prisma.leitura.create({
         data: {
           versao: dados.versao,
@@ -24,15 +33,19 @@ export class LeiturasService {
           idLeitura: dados.idLeitura,
           timestampRtc: dados.timestampRtc,
 
-          distanciaCm: dados.distanciaCm,
-          nivelUltrassonicoCm: calculateLevel(
-            dados.idDispositivo,
-            dados.distanciaCm,
-            config,
-          ),
+          distanciaCm: dados.distanciaCm ?? null,
+          nivelUltrassonicoCm: nivel,
+          percentualNivelPct: percentual,
+          estadoNaLeitura:
+            dados.idDispositivo !== config.idDispositivo
+              ? 'desativado'
+              : nivel === null
+                ? 'sem_dados'
+                : classifyLevel(nivel, config),
+          configuracaoCalculo: config,
           recebidoEm,
-          nivelResistivoCm: dados.nivelResistivoCm,
-          umidadePct: dados.umidadePct,
+          nivelResistivoCm: dados.nivelResistivoCm ?? null,
+          umidadePct: dados.umidadePct ?? null,
         },
       });
 

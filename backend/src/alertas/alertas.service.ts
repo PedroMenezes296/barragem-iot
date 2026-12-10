@@ -1,11 +1,11 @@
 import {
   BadRequestException,
   Injectable,
+  ServiceUnavailableException,
   type OnModuleInit,
 } from '@nestjs/common';
-import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { plainToInstance } from 'class-transformer';
 import { validateSync } from 'class-validator';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -72,7 +72,7 @@ export class AlertasService implements OnModuleInit {
     atualizadoEm: null,
     nivelMaximoConfiguravelCm: null,
   };
-  // Persistido no mesmo JSON: leituras anteriores a uma troca de referência
+  // Persistido com a configuração: leituras anteriores a uma troca de referência
   // continuam no histórico, mas não podem comandar o alarme.
   private referenciaDesde: string | null = null;
   private lastTimestamp = 0;
@@ -88,6 +88,34 @@ export class AlertasService implements OnModuleInit {
   ) {}
 
   async onModuleInit(): Promise<void> {
+    const stored = await this.prisma.configuracaoAlarme.findUnique({
+      where: { id: 'reservatorio' },
+    });
+    if (stored) {
+      this.config = stored.config;
+      this.referenciaDesde = stored.referenciaDesde?.toISOString() ?? null;
+      this.legacyOriginal = stored.originalJson;
+    } else {
+      await this.importFile();
+      // O arquivo original permanece intacto; a cópia também fica no MongoDB.
+      await this.prisma.configuracaoAlarme.create({
+        data: {
+          id: 'reservatorio',
+          config: this.config,
+          referenciaDesde: this.referenciaDesde
+            ? new Date(this.referenciaDesde)
+            : null,
+          originalJson: this.legacyOriginal,
+        },
+      });
+    }
+    this.lastTimestamp = Math.max(
+      Date.parse(this.config.atualizadoEm ?? '') || 0,
+      Date.parse(this.referenciaDesde ?? '') || 0,
+    );
+  }
+
+  private async importFile(): Promise<void> {
     let raw: string;
     try {
       raw = await readFile(this.file, 'utf8');
@@ -105,6 +133,7 @@ export class AlertasService implements OnModuleInit {
       atualizadoEm: string;
       referenciaDesde?: string;
     };
+    this.legacyOriginal = raw;
     if (!Number.isFinite(Date.parse(saved.atualizadoEm)))
       throw new Error('Data da configuração de alarmes inválida.');
     if (saved.config.versao !== 2) {
@@ -176,7 +205,13 @@ export class AlertasService implements OnModuleInit {
   }
 
   private serialize<T>(operation: () => Promise<T>): Promise<T> {
-    const result = this.pending.then(operation);
+    const result = this.pending.then(operation).catch((error: unknown) => {
+      if (error instanceof BadRequestException) throw error;
+      throw new ServiceUnavailableException(
+        'Não foi possível consultar ou persistir os dados dos alarmes.',
+        { cause: error },
+      );
+    });
     this.pending = result.then(
       () => undefined,
       () => undefined,
@@ -214,9 +249,7 @@ export class AlertasService implements OnModuleInit {
         values.distanciaFundoCm !== this.config.distanciaFundoCm ||
         values.alturaCheioCm !== this.config.alturaCheioCm;
       const referenciaDesde = changed ? atualizadoEm : this.referenciaDesde;
-      const target = `${this.file}.${randomUUID()}.tmp`;
-      await mkdir(dirname(this.file), { recursive: true });
-      if (this.legacyOriginal !== null) {
+      if (this.legacyOriginal !== null && this.config.versao === 1) {
         try {
           await writeFile(`${this.file}.v1.json`, this.legacyOriginal, {
             encoding: 'utf8',
@@ -226,14 +259,7 @@ export class AlertasService implements OnModuleInit {
           if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
         }
       }
-      await writeFile(
-        target,
-        JSON.stringify({ config: values, atualizadoEm, referenciaDesde }),
-        'utf8',
-      );
-      await rename(target, this.file);
-      this.legacyOriginal = null;
-      this.config = {
+      const config = {
         ...values,
         secaCm: null,
         atencaoCm: null,
@@ -241,14 +267,65 @@ export class AlertasService implements OnModuleInit {
         atualizadoEm,
         nivelMaximoConfiguravelCm: maximumLevel(values.distanciaFundoCm),
       };
-      this.referenciaDesde = referenciaDesde;
+      const stored = await this.prisma.configuracaoAlarme.upsert({
+        where: { id: 'reservatorio' },
+        create: {
+          id: 'reservatorio',
+          config,
+          referenciaDesde: referenciaDesde ? new Date(referenciaDesde) : null,
+          originalJson: this.legacyOriginal,
+        },
+        update: {
+          config: { set: config },
+          referenciaDesde: referenciaDesde ? new Date(referenciaDesde) : null,
+        },
+      });
+      this.config = stored.config;
+      this.referenciaDesde = stored.referenciaDesde?.toISOString() ?? null;
       this.realtime.notifyAlarmSettingsChanged();
       return this.getConfig();
     });
   }
 
   getStatus(idDispositivo?: string): Promise<AlarmStatusDto> {
-    return this.serialize(() => this.evaluateStatus(idDispositivo));
+    return this.serialize(async () => {
+      const status = await this.evaluateStatus(idDispositivo);
+      const existing = await this.prisma.estadoAlarme.findUnique({
+        where: { id: status.idDispositivo },
+      });
+      const publicStatus = (
+        row: NonNullable<typeof existing>,
+      ): AlarmStatusDto => ({
+        idDispositivo: row.idDispositivo,
+        estado: row.estado,
+        alarmeAtivo: row.alarmeAtivo,
+        nivelCm: row.nivelCm,
+        percentualNivelPct: row.percentualNivelPct,
+        idLeitura: row.idLeitura,
+        recebidoEm: row.recebidoEm?.toISOString() ?? null,
+      });
+      if (
+        existing &&
+        JSON.stringify(publicStatus(existing)) === JSON.stringify(status)
+      )
+        return publicStatus(existing);
+      const data = {
+        idDispositivo: status.idDispositivo,
+        estado: status.estado,
+        alarmeAtivo: status.alarmeAtivo,
+        nivelCm: status.nivelCm,
+        percentualNivelPct: status.percentualNivelPct,
+        idLeitura: status.idLeitura,
+        recebidoEm: status.recebidoEm ? new Date(status.recebidoEm) : null,
+        avaliadoEm: new Date(),
+      };
+      const stored = await this.prisma.estadoAlarme.upsert({
+        where: { id: status.idDispositivo },
+        create: { id: status.idDispositivo, ...data },
+        update: data,
+      });
+      return publicStatus(stored);
+    });
   }
 
   private async evaluateStatus(

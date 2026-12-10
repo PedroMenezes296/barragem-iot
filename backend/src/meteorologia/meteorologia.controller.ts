@@ -16,7 +16,7 @@ export class MeteorologiaController {
   @Get('previsao')
   @ApiOperation({
     summary:
-      'Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 15 minutos e na mudança do dia local.',
+      'Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 2 horas e na mudança do dia local.',
   })
   @ApiOkResponse({ type: ForecastResponseDto })
   @ApiServiceUnavailableResponse({

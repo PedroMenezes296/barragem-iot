@@ -18,6 +18,9 @@ export function toReading(dto: LeituraResponseDto): Reading {
     ultrasonicLevelCm: dto.nivelUltrassonicoCm,
     resistiveLevelCm: dto.nivelResistivoCm,
     humidityPct: dto.umidadePct,
+    levelPercentagePct: dto.percentualNivelPct ?? null,
+    stateAtReading: dto.estadoNaLeitura ?? null,
+    calculationConfig: dto.configuracaoCalculo ?? null,
   };
 }
 

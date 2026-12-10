@@ -19,10 +19,85 @@ model Leitura {
   nivelUltrassonicoCm Float?
   nivelResistivoCm    Float?
   umidadePct          Float?
+  percentualNivelPct  Float?
+  estadoNaLeitura     EstadoAlarmeValor?
+  configuracaoCalculo ConfiguracaoAlarmeSnapshot?
 
   recebidoEm DateTime @default(now())
 
   @@unique([idDispositivo, idLeitura])
   @@index([recebidoEm])
+  @@index([idDispositivo, recebidoEm])
   @@map("leituras")
+}
+
+enum EstadoAlarmeValor {
+  desativado
+  sem_dados
+  desatualizado
+  normal
+  seca
+  atencao
+  inundacao
+}
+
+// Cópia dos valores públicos usados no cálculo, sem referência mutável.
+type ConfiguracaoAlarmeSnapshot {
+  versao                    Int
+  idDispositivo             String
+  ativo                     Boolean
+  distanciaFundoCm          Float?
+  alturaCheioCm             Float?
+  secaPct                   Float
+  atencaoPct                Float
+  inundacaoPct              Float
+  secaCm                    Float?
+  atencaoCm                 Float?
+  inundacaoCm               Float?
+  atualizadoEm              String?
+  nivelMaximoConfiguravelCm Float?
+}
+
+model ConfiguracaoAlarme {
+  id              String                     @id @map("_id")
+  config          ConfiguracaoAlarmeSnapshot
+  referenciaDesde DateTime?
+  originalJson    String?
+
+  @@map("configuracoes_alarmes")
+}
+
+model EstadoAlarme {
+  id                 String            @id @map("_id")
+  idDispositivo      String
+  estado             EstadoAlarmeValor
+  alarmeAtivo        Boolean
+  nivelCm            Float?
+  percentualNivelPct Float?
+  idLeitura          String?
+  recebidoEm         DateTime?
+  avaliadoEm         DateTime
+
+  @@map("estados_alarmes")
+}
+
+type DiaPrevisao {
+  data           String
+  precipitacaoMm Float?
+}
+
+model PrevisaoMeteorologica {
+  id           String        @id @default(auto()) @map("_id") @db.ObjectId
+  chave        String
+  fonte        String
+  latitude     Float
+  longitude    Float
+  localidade   String
+  fusoHorario  String
+  consultadoEm DateTime
+  validoAte    DateTime
+  dias         DiaPrevisao[]
+
+  @@index([chave, consultadoEm])
+  @@map("previsoes_meteorologicas")
 }

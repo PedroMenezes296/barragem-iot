@@ -42,7 +42,7 @@ export const getMeteorologiaControllerGetForecastUrl = () => {
 }
 
 /**
- * @summary Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 15 minutos e na mudança do dia local.
+ * @summary Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 2 horas e na mudança do dia local.
  */
 export const meteorologiaControllerGetForecast = async ( options?: RequestInit): Promise<meteorologiaControllerGetForecastResponse> => {
 

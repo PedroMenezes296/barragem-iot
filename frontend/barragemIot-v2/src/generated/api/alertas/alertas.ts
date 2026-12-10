@@ -42,12 +42,19 @@ export type alertasControllerGetConfigResponse200 = {
   status: 200
 }
 
+export type alertasControllerGetConfigResponse503 = {
+  data: void
+  status: 503
+}
+
 export type alertasControllerGetConfigResponseSuccess = (alertasControllerGetConfigResponse200) & {
   headers: Headers;
 };
-;
+export type alertasControllerGetConfigResponseError = (alertasControllerGetConfigResponse503) & {
+  headers: Headers;
+};
 
-export type alertasControllerGetConfigResponse = (alertasControllerGetConfigResponseSuccess)
+export type alertasControllerGetConfigResponse = (alertasControllerGetConfigResponseSuccess | alertasControllerGetConfigResponseError)
 
 export const getAlertasControllerGetConfigUrl = () => {
 
@@ -89,10 +96,15 @@ export type alertasControllerUpdateResponse400 = {
   status: 400
 }
 
+export type alertasControllerUpdateResponse503 = {
+  data: void
+  status: 503
+}
+
 export type alertasControllerUpdateResponseSuccess = (alertasControllerUpdateResponse200) & {
   headers: Headers;
 };
-export type alertasControllerUpdateResponseError = (alertasControllerUpdateResponse400) & {
+export type alertasControllerUpdateResponseError = (alertasControllerUpdateResponse400 | alertasControllerUpdateResponse503) & {
   headers: Headers;
 };
 
@@ -133,12 +145,19 @@ export type alertasControllerGetStatusResponse200 = {
   status: 200
 }
 
+export type alertasControllerGetStatusResponse503 = {
+  data: void
+  status: 503
+}
+
 export type alertasControllerGetStatusResponseSuccess = (alertasControllerGetStatusResponse200) & {
   headers: Headers;
 };
-;
+export type alertasControllerGetStatusResponseError = (alertasControllerGetStatusResponse503) & {
+  headers: Headers;
+};
 
-export type alertasControllerGetStatusResponse = (alertasControllerGetStatusResponseSuccess)
+export type alertasControllerGetStatusResponse = (alertasControllerGetStatusResponseSuccess | alertasControllerGetStatusResponseError)
 
 export const getAlertasControllerGetStatusUrl = (params?: AlertasControllerGetStatusParams,) => {
   const normalizedParams = new URLSearchParams();

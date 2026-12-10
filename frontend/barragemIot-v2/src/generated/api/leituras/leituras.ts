@@ -54,10 +54,15 @@ export type leiturasControllerCreateResponse500 = {
   status: 500
 }
 
+export type leiturasControllerCreateResponse503 = {
+  data: void
+  status: 503
+}
+
 export type leiturasControllerCreateResponseSuccess = (leiturasControllerCreateResponse201) & {
   headers: Headers;
 };
-export type leiturasControllerCreateResponseError = (leiturasControllerCreateResponse400 | leiturasControllerCreateResponse500) & {
+export type leiturasControllerCreateResponseError = (leiturasControllerCreateResponse400 | leiturasControllerCreateResponse500 | leiturasControllerCreateResponse503) & {
   headers: Headers;
 };
 
@@ -104,10 +109,15 @@ export type leiturasControllerFindAllResponse500 = {
   status: 500
 }
 
+export type leiturasControllerFindAllResponse503 = {
+  data: void
+  status: 503
+}
+
 export type leiturasControllerFindAllResponseSuccess = (leiturasControllerFindAllResponse200) & {
   headers: Headers;
 };
-export type leiturasControllerFindAllResponseError = (leiturasControllerFindAllResponse500) & {
+export type leiturasControllerFindAllResponseError = (leiturasControllerFindAllResponse500 | leiturasControllerFindAllResponse503) & {
   headers: Headers;
 };
 

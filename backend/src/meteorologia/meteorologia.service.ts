@@ -1,8 +1,9 @@
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import type { ForecastResponseDto } from './meteorologia.dto.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
-const CACHE_MS = 15 * 60_000;
+const CACHE_MS = 2 * 60 * 60_000;
 const RETRY_MS = 60_000;
 
 function dayAt(date: Date, timezone: string): string {
@@ -16,11 +17,13 @@ function dayAt(date: Date, timezone: string): string {
 
 @Injectable()
 export class MeteorologiaService {
-  private cached?: { key: string; expires: number; value: ForecastResponseDto };
   private pending?: { key: string; promise: Promise<ForecastResponseDto> };
   private failed?: { key: string; retryAt: number };
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly prisma: PrismaService,
+  ) {}
 
   async getForecast(): Promise<ForecastResponseDto> {
     const lat = this.config.get<string>('WEATHER_LATITUDE');
@@ -61,15 +64,14 @@ export class MeteorologiaService {
       location,
       today,
     ]);
-    if (this.cached?.key === key && Date.now() < this.cached.expires)
-      return this.cached.value;
     if (this.pending?.key === key) return this.pending.promise;
     if (this.failed?.key === key && Date.now() < this.failed.retryAt) {
       throw new ServiceUnavailableException(
         'Previsão temporariamente indisponível.',
       );
     }
-    const promise = this.fetchForecast(
+    const promise = this.loadForecast(
+      key,
       latitude,
       longitude,
       timezone,
@@ -77,7 +79,6 @@ export class MeteorologiaService {
       today,
     )
       .then((value) => {
-        this.cached = { key, expires: Date.now() + CACHE_MS, value };
         this.failed = undefined;
         return value;
       })
@@ -92,6 +93,56 @@ export class MeteorologiaService {
       });
     this.pending = { key, promise };
     return promise;
+  }
+
+  private async loadForecast(
+    key: string,
+    latitude: number,
+    longitude: number,
+    timezone: string,
+    location: string,
+    today: string,
+  ): Promise<ForecastResponseDto> {
+    let stored = await this.prisma.previsaoMeteorologica.findFirst({
+      where: {
+        chave: key,
+        validoAte: { gt: new Date() },
+        consultadoEm: { lte: new Date() },
+      },
+      orderBy: { consultadoEm: 'desc' },
+    });
+    if (!stored) {
+      const forecast = await this.fetchForecast(
+        latitude,
+        longitude,
+        timezone,
+        location,
+        today,
+      );
+      const consultadoEm = new Date(forecast.consultadoEm);
+      stored = await this.prisma.previsaoMeteorologica.create({
+        data: {
+          fonte: forecast.fonte,
+          localidade: forecast.localidade,
+          fusoHorario: forecast.fusoHorario,
+          dias: forecast.dias,
+          chave: key,
+          latitude,
+          longitude,
+          consultadoEm,
+          validoAte: new Date(consultadoEm.getTime() + CACHE_MS),
+        },
+      });
+    }
+    if (dayAt(new Date(), timezone) !== today)
+      throw new Error('Forecast day changed');
+    return {
+      fonte: stored.fonte,
+      localidade: stored.localidade,
+      fusoHorario: stored.fusoHorario,
+      consultadoEm: stored.consultadoEm.toISOString(),
+      dias: stored.dias,
+    };
   }
 
   private async fetchForecast(

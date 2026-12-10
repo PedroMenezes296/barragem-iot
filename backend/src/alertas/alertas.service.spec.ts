@@ -8,9 +8,11 @@ import {
 } from './alertas.service.js';
 import type { PrismaService } from '../prisma/prisma.service.js';
 import type { LeiturasGateway } from '../leituras/leituras.gateway.js';
+import { createMemoryPersistence } from '../../test/support/persistence-memory.js';
 
 describe('Alarm limits', () => {
   let directory: string;
+  let memory: ReturnType<typeof createMemoryPersistence>;
   const findFirst = vi.fn();
   const notifyAlarmSettingsChanged = vi.fn();
   const input = {
@@ -24,12 +26,13 @@ describe('Alarm limits', () => {
   };
   const makeService = () =>
     new AlertasService(
-      { leitura: { findFirst } } as unknown as PrismaService,
+      { ...memory, leitura: { findFirst } } as unknown as PrismaService,
       { notifyAlarmSettingsChanged } as unknown as LeiturasGateway,
     );
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    memory = createMemoryPersistence();
     directory = await mkdtemp(join(tmpdir(), 'barragem-alarms-'));
     vi.stubEnv('ALARM_CONFIG_FILE', join(directory, 'config.json'));
   });
@@ -52,14 +55,69 @@ describe('Alarm limits', () => {
     });
     expect((await service.getStatus()).alarmeAtivo).toBe(false);
     expect(findFirst).not.toHaveBeenCalled();
+    expect(memory.configurations.get('reservatorio')?.config).toEqual(
+      service.getConfig(),
+    );
+  });
+
+  it('imports a valid V2 file once and prioritizes MongoDB over subsequent file changes', async () => {
+    const raw = JSON.stringify({
+      config: { ...input, versao: 2 },
+      atualizadoEm: new Date().toISOString(),
+    });
+    await writeFile(join(directory, 'config.json'), raw);
+    const service = makeService();
+    await service.onModuleInit();
+    expect(memory.configurations.get('reservatorio')?.originalJson).toBe(raw);
+    await writeFile(join(directory, 'config.json'), 'invalid JSON');
+    const restarted = makeService();
+    await restarted.onModuleInit();
+    expect(restarted.getConfig()).toEqual(service.getConfig());
+    expect(memory.configurations.size).toBe(1);
+  });
+
+  it('rejects corrupt imports without creating a default configuration', async () => {
+    await writeFile(join(directory, 'config.json'), 'invalid JSON');
+    await expect(makeService().onModuleInit()).rejects.toThrow();
+    expect(memory.configurations.size).toBe(0);
+  });
+
+  it('does not publish or expose configuration changes after a failed database write', async () => {
+    const service = makeService();
+    await service.update(input);
+    notifyAlarmSettingsChanged.mockClear();
+    const before = service.getConfig();
+    vi.spyOn(memory.configuracaoAlarme, 'upsert').mockRejectedValueOnce(
+      new Error('database offline'),
+    );
+    await expect(
+      service.update({ ...input, alturaCheioCm: 3 }),
+    ).rejects.toThrow('persistir');
+    expect(service.getConfig()).toEqual(before);
+    expect(notifyAlarmSettingsChanged).not.toHaveBeenCalled();
+  });
+
+  it('stores the public status once, isolates devices and rejects failed status writes', async () => {
+    const service = makeService();
+    await service.update(input);
+    const persist = vi.spyOn(memory.estadoAlarme, 'upsert');
+    const status = await service.getStatus();
+    await service.getStatus();
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(memory.states.get(input.idDispositivo)).toMatchObject(status);
+    await service.getStatus('other-device');
+    expect(memory.states.get(input.idDispositivo)).toMatchObject(status);
+    persist.mockRejectedValueOnce(new Error('offline'));
+    await expect(service.getStatus('failed-device')).rejects.toThrow(
+      'persistir',
+    );
+    expect(memory.states.has('failed-device')).toBe(false);
   });
 
   it('persists and reloads the configuration before notifying browsers', async () => {
     const service = makeService();
     const result = await service.update(input);
-    expect(
-      JSON.parse(await readFile(join(directory, 'config.json'), 'utf8')).config,
-    ).toEqual({ ...input, versao: 2 });
+    expect(memory.configurations.get('reservatorio')?.config).toEqual(result);
     const restarted = makeService();
     await restarted.onModuleInit();
     expect(restarted.getConfig()).toEqual(result);
@@ -251,7 +309,7 @@ describe('Alarm limits', () => {
       service.withConfiguration(() =>
         Promise.reject(new Error('write failed')),
       ),
-    ).rejects.toThrow('write failed');
+    ).rejects.toThrow('Não foi possível consultar ou persistir');
     await expect(service.update(input)).resolves.toMatchObject({
       distanciaFundoCm: 5.75,
     });

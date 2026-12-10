@@ -92,7 +92,7 @@
             }
           },
           "500": {
-            "description": "Erro não tratado de persistência/consulta. Duplicidades também não possuem tratamento específico e resultam em erro interno.",
+            "description": "Erro não tratado durante a consulta de leituras.",
             "content": {
               "application/json": {
                 "schema": {
@@ -114,6 +114,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Falha ao persistir a leitura; nenhuma confirmação ou notificação de sucesso é emitida."
           }
         },
         "summary": "Receber e armazenar uma leitura dos sensores",
@@ -140,7 +143,7 @@
             }
           },
           "500": {
-            "description": "Erro não tratado de persistência/consulta. Duplicidades também não possuem tratamento específico e resultam em erro interno.",
+            "description": "Erro não tratado durante a consulta de leituras.",
             "content": {
               "application/json": {
                 "schema": {
@@ -162,6 +165,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Falha ao persistir a leitura; nenhuma confirmação ou notificação de sucesso é emitida."
           }
         },
         "summary": "Consultar todas as leituras armazenadas",
@@ -184,6 +190,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Falha ao consultar ou persistir a configuração ou o estado dos alarmes."
           }
         },
         "summary": "Consultar limites persistidos dos alarmes da maquete",
@@ -217,6 +226,9 @@
           },
           "400": {
             "description": "Limites ou dispositivo inválidos."
+          },
+          "503": {
+            "description": "Falha ao consultar ou persistir a configuração ou o estado dos alarmes."
           }
         },
         "summary": "Salvar calibração de 100% e limites percentuais; exige 0 <= seca < atenção < inundação <= 100%",
@@ -250,6 +262,9 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Falha ao consultar ou persistir a configuração ou o estado dos alarmes."
           }
         },
         "summary": "Avaliar a última leitura recebida do dispositivo configurado; expira após 30 segundos",
@@ -277,7 +292,7 @@
             "description": "Localização não configurada ou previsão temporariamente indisponível."
           }
         },
-        "summary": "Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 15 minutos e na mudança do dia local.",
+        "summary": "Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 2 horas e na mudança do dia local.",
         "tags": [
           "Meteorologia"
         ]
@@ -362,100 +377,6 @@
           "timestampRtc"
         ]
       },
-      "LeituraResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "ObjectId do MongoDB exposto pelo Prisma como id.",
-            "example": "507f1f77bcf86cd799439011"
-          },
-          "versao": {
-            "type": "integer",
-            "description": "Versão do contrato armazenada.",
-            "example": 1
-          },
-          "idDispositivo": {
-            "type": "string",
-            "description": "Identificador do dispositivo.",
-            "example": "arduino-mega-01"
-          },
-          "idLeitura": {
-            "type": "string",
-            "description": "Identificador da medição.",
-            "example": "arduino-mega-01-20261022T160000-001"
-          },
-          "timestampRtc": {
-            "type": "string",
-            "description": "Horário da medição armazenado como texto ISO 8601 com fuso.",
-            "example": "2026-10-22T16:00:00-03:00"
-          },
-          "distanciaCm": {
-            "type": "number",
-            "nullable": true,
-            "description": "Distância sensor–água em cm; null quando ausente.",
-            "example": 35.7
-          },
-          "nivelUltrassonicoCm": {
-            "type": "number",
-            "nullable": true,
-            "description": "Nível em cm calculado pelo backend (distanciaFundoCm - distanciaCm); null sem referência válida para o dispositivo ou distância mensurável. Zero é válido.",
-            "example": 14.3
-          },
-          "nivelResistivoCm": {
-            "type": "number",
-            "nullable": true,
-            "description": "Nível resistivo em cm; null quando ausente.",
-            "example": 3.2
-          },
-          "umidadePct": {
-            "type": "number",
-            "nullable": true,
-            "description": "Umidade relativa em porcentagem; null quando ausente.",
-            "example": 65
-          },
-          "recebidoEm": {
-            "type": "string",
-            "format": "date-time",
-            "description": "Horário de recebimento gerado pelo banco, serializado em UTC.",
-            "example": "2026-10-22T19:00:01.000Z"
-          }
-        },
-        "required": [
-          "id",
-          "versao",
-          "idDispositivo",
-          "idLeitura",
-          "timestampRtc",
-          "distanciaCm",
-          "nivelUltrassonicoCm",
-          "nivelResistivoCm",
-          "umidadePct",
-          "recebidoEm"
-        ]
-      },
-      "CreateLeituraResponseDto": {
-        "type": "object",
-        "properties": {
-          "mensagem": {
-            "type": "string",
-            "description": "Confirmação de armazenamento.",
-            "example": "Leitura armazenada com sucesso!"
-          },
-          "leitura": {
-            "description": "Leitura persistida no MongoDB.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/LeituraResponseDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "mensagem",
-          "leitura"
-        ]
-      },
       "AlarmConfigDto": {
         "type": "object",
         "properties": {
@@ -537,6 +458,133 @@
           "inundacaoCm",
           "atualizadoEm",
           "nivelMaximoConfiguravelCm"
+        ]
+      },
+      "LeituraResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ObjectId do MongoDB exposto pelo Prisma como id.",
+            "example": "507f1f77bcf86cd799439011"
+          },
+          "versao": {
+            "type": "integer",
+            "description": "Versão do contrato armazenada.",
+            "example": 1
+          },
+          "idDispositivo": {
+            "type": "string",
+            "description": "Identificador do dispositivo.",
+            "example": "arduino-mega-01"
+          },
+          "idLeitura": {
+            "type": "string",
+            "description": "Identificador da medição.",
+            "example": "arduino-mega-01-20261022T160000-001"
+          },
+          "timestampRtc": {
+            "type": "string",
+            "description": "Horário da medição armazenado como texto ISO 8601 com fuso.",
+            "example": "2026-10-22T16:00:00-03:00"
+          },
+          "distanciaCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Distância sensor–água em cm; null quando ausente.",
+            "example": 35.7
+          },
+          "nivelUltrassonicoCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Nível em cm calculado pelo backend (distanciaFundoCm - distanciaCm); null sem referência válida para o dispositivo ou distância mensurável. Zero é válido.",
+            "example": 14.3
+          },
+          "nivelResistivoCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Nível resistivo em cm; null quando ausente.",
+            "example": 3.2
+          },
+          "umidadePct": {
+            "type": "number",
+            "nullable": true,
+            "description": "Umidade relativa em porcentagem; null quando ausente.",
+            "example": 65
+          },
+          "percentualNivelPct": {
+            "type": "number",
+            "nullable": true,
+            "example": 50,
+            "description": "Percentual calculado e salvo na chegada da leitura; null em registros antigos ou sem calibração."
+          },
+          "estadoNaLeitura": {
+            "type": "string",
+            "enum": [
+              "desativado",
+              "sem_dados",
+              "desatualizado",
+              "normal",
+              "seca",
+              "atencao",
+              "inundacao"
+            ],
+            "nullable": true,
+            "description": "Classificação histórica no recebimento; não representa a validade atual da leitura."
+          },
+          "configuracaoCalculo": {
+            "nullable": true,
+            "description": "Cópia imutável da configuração usada no cálculo; null em leituras antigas.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlarmConfigDto"
+              }
+            ]
+          },
+          "recebidoEm": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Horário de recebimento gerado no backend e salvo no banco, serializado em UTC.",
+            "example": "2026-10-22T19:00:01.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "versao",
+          "idDispositivo",
+          "idLeitura",
+          "timestampRtc",
+          "distanciaCm",
+          "nivelUltrassonicoCm",
+          "nivelResistivoCm",
+          "umidadePct",
+          "percentualNivelPct",
+          "estadoNaLeitura",
+          "configuracaoCalculo",
+          "recebidoEm"
+        ]
+      },
+      "CreateLeituraResponseDto": {
+        "type": "object",
+        "properties": {
+          "mensagem": {
+            "type": "string",
+            "description": "Confirmação de armazenamento.",
+            "example": "Leitura armazenada com sucesso!"
+          },
+          "leitura": {
+            "description": "Leitura persistida no MongoDB.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeituraResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mensagem",
+          "leitura"
         ]
       },
       "UpdateAlarmConfigDto": {

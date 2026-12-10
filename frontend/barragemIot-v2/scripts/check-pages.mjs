@@ -171,6 +171,16 @@ try {
     assert.ok(alerts.includes("Altura da água em 100% (cm)"));
     assert.ok(alerts.includes("Limite de atenção (%)"));
     assert.ok(alerts.includes("Limite de inundação (%)"));
+    const tests = await page("/testes");
+    assert.ok(tests.includes("Testes de alertas"));
+    assert.ok(tests.includes("Testes · dados simulados"));
+    for (const label of [
+      "Disparar seca",
+      "Disparar atenção",
+      "Disparar inundação",
+      "Simular perda de dados",
+    ])
+      assert.ok(tests.includes(label));
     console.log(
       "Produção/mock: três páginas HTTP 200; indicadores, tabela e formulário preservados.",
     );
@@ -241,6 +251,11 @@ try {
       configOverride = {};
       statusOverride = {};
       stubStatus = 500;
+      const testsOffline = await page("/testes");
+      assert.ok(testsOffline.includes("Disparar inundação"));
+      assert.ok(
+        !testsOffline.includes("Não foi possível consultar a configuração"),
+      );
       for (const route of ["/", "/historico"]) {
         const html = await page(route);
         assert.ok(html.includes("Verifique a disponibilidade da API"));

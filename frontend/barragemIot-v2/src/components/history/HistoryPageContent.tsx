@@ -1,5 +1,6 @@
-import ReadingHistory from "@/components/history/ReadingHistory";
+import ReadingHistory from "./ReadingHistory";
 import { getReadingData } from "@/services/readings.service";
-export default async function HistoryPage() {
+
+export default async function HistoryPageContent() {
   return <ReadingHistory {...await getReadingData()} />;
 }

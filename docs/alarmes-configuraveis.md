@@ -21,7 +21,11 @@ Instalações novas iniciam com os padrões 20/80/95%, desativadas e sem calibra
 
 Use **Salvar limites** para persistir, mantendo ou ativando o interruptor de alarmes. Desativar o interruptor e salvar desativa os alarmes por nível; os valores permanecem guardados. Os limites pertencem ao dispositivo informado, evitando avaliar um sensor de outro dispositivo.
 
-No navegador, o aviso visual aparece em todas as páginas enquanto um limite está ativo. O som é opcional: clique em **Ativar som neste navegador**. Quando ativo, há um sinal a cada cinco segundos; **Silenciar som** interrompe o áudio, preservando o aviso visual e o alarme físico. Após recarregar o navegador, é necessário habilitar o som novamente por causa das regras de reprodução automática. Não há envio de e-mail real.
+No navegador, seca, atenção e inundação abrem uma janela de confirmação em qualquer página. **OK, entendi** fecha a janela e silencia apenas aquela ocorrência. A faixa permanece visível durante a rolagem e o fundo mantém a cor da situação: laranja para seca, âmbar para atenção e vermelho para inundação. Novas leituras do mesmo alerta atualizam os valores sem repetir a janela; mudança de tipo ou nova ocorrência após normalização exige nova confirmação. Navegar entre páginas preserva a confirmação; recarregar exige confirmar novamente.
+
+O som é opcional: clique em **Ativar som neste navegador**, disponível globalmente. Uma sirene contínua alterna suavemente entre aproximadamente 650 e 1.100 Hz nas ocorrências não confirmadas. **Silenciar ocorrência** interrompe apenas o aviso atual; **Desativar som neste navegador** também impede o som nas próximas ocorrências até ser habilitado novamente. Após recarregar, é necessário habilitar o som novamente por causa das regras de reprodução automática. Nenhum desses controles altera o alarme físico. Não há envio de e-mail real.
+
+Uma leitura válida normal ou a desativação explícita encerra o destaque. Se a leitura expirar após 30 segundos ou a consulta falhar, o último alerta conhecido permanece identificado como desatualizado/indisponível, com o último nível e horário conhecidos. A perda de dados interrompe a sirene e não gera nova janela nem indica normalização. A recuperação do mesmo alerta preserva a confirmação; um tipo diferente inicia outra ocorrência. Essa memória vale enquanto o painel estiver carregado, sem persistência entre recargas. Eventos demonstrativos não disparam janela, cor de alarme nem sirene.
 
 Os eventos demonstrativos existentes ficam identificados em uma seção separada. Não são confundidos com o estado real dos alarmes. Limites da maquete não constituem avaliação de segurança de uma barragem real.
 
@@ -35,9 +39,9 @@ Novos contratos, documentados no Swagger e gerados pelo Orval:
 | PUT /alertas/configuracao | Dispositivo, ativação, `distanciaFundoCm`, `alturaCheioCm`, `secaPct`, `atencaoPct` e `inundacaoPct` |
 | GET /alertas/estado?idDispositivo=arduino-mega-01 | Estado calculado para o solicitante; ID opcional para o dashboard |
 
-Referência e limites são persistidos em `backend/.data/alertas.json`, ignorado pelo Git. `ALARM_CONFIG_FILE` pode mudar o caminho; preserve esse arquivo/volume ao implantar. As escritas são serializadas e a substituição é atômica. O arquivo é validado ao iniciar; uma configuração corrompida impede a inicialização. A implementação é para uma instância do backend. Não foi alterado o schema MongoDB.
+Referência e limites são persistidos no MongoDB pelo Prisma. Se ainda não existir configuração no banco, o backend valida e importa `backend/.data/alertas.json` (ou `ALARM_CONFIG_FILE`) uma única vez, preservando o original. Depois, o banco é a fonte da configuração. As operações continuam serializadas para uma instância do backend. O estado atual e a configuração usada em cada leitura também são persistidos. Veja o [contrato de persistência](persistencia-painel.md).
 
-O JSON também guarda `referenciaDesde`. Alterar qualquer referência de calibração ou dispositivo invalida leituras anteriores para o comando do alarme, inclusive após reiniciar o backend. Os níveis históricos não são recalculados. Persistência de leituras e alterações da configuração usam a mesma fila para evitar que uma leitura em andamento receba a referência errada. `recebidoEm` é gerado no NestJS, com ordenação de milissegundos para distinguir operações simultâneas.
+A configuração persistida também guarda `referenciaDesde`. Alterar qualquer referência de calibração ou dispositivo invalida leituras anteriores para o comando do alarme, inclusive após reiniciar o backend. Os níveis históricos não são recalculados. Persistência de leituras e alterações da configuração usam a mesma fila para evitar que uma leitura em andamento receba a referência errada. `recebidoEm` é gerado no NestJS, com ordenação de milissegundos para distinguir operações simultâneas.
 
 `POST /leituras` calcula `nivelUltrassonicoCm = distanciaFundoCm − distanciaCm` (duas casas decimais) antes de salvar e emitir o evento. Só calcula para o dispositivo configurado, com distância finita entre 2 e 400 cm e até a referência. Sem referência ou distância válida, salva nível `null`. O cálculo continua funcionando com alarmes desativados. O campo legado `nivelUltrassonicoCm` continua opcional no DTO V1, marcado como obsoleto no Swagger, mas seu valor é ignorado. Umidade e nível resistivo mantêm o contrato anterior.
 
@@ -45,7 +49,7 @@ Após salvar, o evento Socket.IO `alertas:configuracao` atualiza os navegadores.
 
 A avaliação usa o nível ultrassônico e a leitura mais recentemente **recebida** do dispositivo configurado. Usa `recebidoEm` para expiração, pois o firmware de teste tem RTC fixo. Valores ausentes, fora da faixa ou recebidos há mais de 30 segundos não geram novos alarmes no dashboard. Zero é uma medição válida. Não há substituição de nulos por zero ou fallback para dados simulados.
 
-O estado contém `idDispositivo` e `percentualNivelPct` calculado pelo backend. Sem calibração percentual ou leitura válida/recente, o percentual é `null`. Alarmes desativados não impedem consultar nível e percentual; apenas desativam o alerta. Se o solicitante informar outro dispositivo, recebe `desativado`, `alarmeAtivo: false` e valores de leitura nulos para seu próprio ID. O card principal usa o mesmo percentual real e expiração do monitor de alarmes. Sem dados, mostra indisponibilidade; acima de 100%, mantém o número real e limita apenas o arco visual. No modo demonstração, mantém o indicador fictício identificado. A previsão e a lista de eventos continuam demonstrativas.
+O estado contém `idDispositivo` e `percentualNivelPct` calculado pelo backend. Sem calibração percentual ou leitura válida/recente, o percentual é `null`. Alarmes desativados não impedem consultar nível e percentual; apenas desativam o alerta. Se o solicitante informar outro dispositivo, recebe `desativado`, `alarmeAtivo: false` e valores de leitura nulos para seu próprio ID. O card principal usa o mesmo percentual real e expiração do monitor de alarmes. Sem dados, mostra indisponibilidade; acima de 100%, mantém o número real e limita apenas o arco visual. No modo demonstração, mantém o indicador fictício identificado. A previsão real vem da Open-Meteo e é persistida; a lista de eventos demonstrativos continua identificada.
 
 ## Arduino
 
@@ -75,7 +79,7 @@ O armazenamento novo usa dois registros versionados a partir do byte 512 da EEPR
 
 ## Verificações
 
-Backend: testes unitários, lint, TypeScript, build, testes de WebSocket e `npm run test:alarms`. Este último usa banco substituído por memória e arquivo temporário para verificar HTTP, validação, notificações, nulos, limites exatos, expiração, desativação e persistência após reinício. Não muda a configuração nem as leituras reais.
+Backend: testes unitários, lint, TypeScript, build, testes de WebSocket e `npm run test:alarms`. Este último usa banco substituído por memória para verificar HTTP, validação, notificações, nulos, limites exatos, expiração, desativação e persistência após reinício. `npm run test:persistence` verifica o contrato HTTP e os adaptadores do frontend em um MongoDB de teste isolado. Esses testes não mudam a configuração nem as leituras reais.
 
 Frontend: lint, TypeScript, build, `npm run test:alarms`, testes das páginas e clientes HTTP. O teste do formulário cobre vírgula decimal, ordenação e faixa dos valores. A especificação real foi atualizada com `api:refresh` e os clientes foram efetivamente gerados.
 

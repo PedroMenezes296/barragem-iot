@@ -1,4 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
+import {
+  AlarmConfigDto,
+  ALARM_STATES,
+  type AlarmState,
+} from '../../alertas/alertas.dto.js';
 
 // Modelos exclusivos da documentação; não participam da persistência ou validação.
 export class LeituraResponseDto {
@@ -71,10 +76,35 @@ export class LeituraResponseDto {
   umidadePct!: number | null;
 
   @ApiProperty({
+    type: Number,
+    nullable: true,
+    example: 50,
+    description:
+      'Percentual calculado e salvo na chegada da leitura; null em registros antigos ou sem calibração.',
+  })
+  percentualNivelPct!: number | null;
+
+  @ApiProperty({
+    enum: [...ALARM_STATES],
+    nullable: true,
+    description:
+      'Classificação histórica no recebimento; não representa a validade atual da leitura.',
+  })
+  estadoNaLeitura!: AlarmState | null;
+
+  @ApiProperty({
+    type: AlarmConfigDto,
+    nullable: true,
+    description:
+      'Cópia imutável da configuração usada no cálculo; null em leituras antigas.',
+  })
+  configuracaoCalculo!: AlarmConfigDto | null;
+
+  @ApiProperty({
     type: String,
     format: 'date-time',
     description:
-      'Horário de recebimento gerado pelo banco, serializado em UTC.',
+      'Horário de recebimento gerado no backend e salvo no banco, serializado em UTC.',
     example: '2026-10-22T19:00:01.000Z',
   })
   recebidoEm!: string;

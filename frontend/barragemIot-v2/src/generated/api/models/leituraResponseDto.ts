@@ -5,6 +5,8 @@
  * API de recebimento e consulta de leituras dos sensores de monitoramento de barragens. Documenta o comportamento atualmente implementado.
  * OpenAPI spec version: 1.0.0
  */
+import type { AlarmConfigDto } from './alarmConfigDto';
+import type { LeituraResponseDtoEstadoNaLeitura } from './leituraResponseDtoEstadoNaLeitura';
 
 export interface LeituraResponseDto {
   /** ObjectId do MongoDB exposto pelo Prisma como id. */
@@ -37,6 +39,21 @@ export interface LeituraResponseDto {
      * @nullable
      */
   umidadePct: number | null;
-  /** Horário de recebimento gerado pelo banco, serializado em UTC. */
+  /**
+     * Percentual calculado e salvo na chegada da leitura; null em registros antigos ou sem calibração.
+     * @nullable
+     */
+  percentualNivelPct: number | null;
+  /**
+     * Classificação histórica no recebimento; não representa a validade atual da leitura.
+     * @nullable
+     */
+  estadoNaLeitura: LeituraResponseDtoEstadoNaLeitura;
+  /**
+     * Cópia imutável da configuração usada no cálculo; null em leituras antigas.
+     * @nullable
+     */
+  configuracaoCalculo: AlarmConfigDto | null;
+  /** Horário de recebimento gerado no backend e salvo no banco, serializado em UTC. */
   recebidoEm: string;
 }

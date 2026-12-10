@@ -29,6 +29,20 @@ assert.equal(mapped.readingId, dto.idLeitura);
 assert.equal(mapped.deviceId, dto.idDispositivo);
 assert.equal(mapped.timestamp, dto.recebidoEm);
 assert.equal(mapped.rtcTimestamp, dto.timestampRtc);
+assert.equal(mapped.levelPercentagePct, dto.percentualNivelPct);
+assert.equal(mapped.stateAtReading, null);
+assert.equal(mapped.calculationConfig, null);
+const persistedReading = toReading({ ...dto, percentualNivelPct: 0, estadoNaLeitura: "seca", configuracaoCalculo: {
+  versao: 2, idDispositivo: "arduino-mega-01", ativo: true,
+  distanciaFundoCm: 5.75, alturaCheioCm: 3.5,
+  secaPct: 20, atencaoPct: 80, inundacaoPct: 95,
+  secaCm: null, atencaoCm: null, inundacaoCm: null,
+  atualizadoEm: "2026-11-25T21:00:00Z", nivelMaximoConfiguravelCm: 3.75,
+} });
+assert.equal(persistedReading.levelPercentagePct, 0);
+assert.equal(persistedReading.stateAtReading, "seca");
+assert.equal(persistedReading.calculationConfig.alturaCheioCm, 3.5);
+assert.equal(toReading({ ...dto, percentualNivelPct: null }).levelPercentagePct, null);
 assert.throws(() => toReading({ ...dto, timestampRtc: "invalid" }));
 assert.throws(() => toReading({ ...dto, recebidoEm: "invalid" }));
 
@@ -140,7 +154,7 @@ if (process.argv.includes("--live")) {
       if (row[key] === null && property.nullable) continue;
       assert.equal(
         typeof row[key],
-        property.type === "integer" ? "number" : property.type,
+        property.type === "integer" ? "number" : property.type ?? (property.$ref || property.allOf ? "object" : undefined),
         `Tipo incorreto: ${key}`,
       );
     }

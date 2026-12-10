@@ -4,6 +4,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
 import { AlertasService } from './alertas.service.js';
 import {
@@ -15,6 +16,10 @@ import {
 
 @ApiTags('Alertas')
 @Controller('alertas')
+@ApiServiceUnavailableResponse({
+  description:
+    'Falha ao consultar ou persistir a configuração ou o estado dos alarmes.',
+})
 export class AlertasController {
   constructor(private readonly service: AlertasService) {}
 

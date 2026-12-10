@@ -1,18 +1,17 @@
 "use client";
-import { useState } from "react";
-import { Alert, Box, Button, Chip, Stack, Typography } from "@mui/material";
+import { Alert, Box, Chip, Stack, Typography } from "@mui/material";
 import { useRouter } from "next/navigation";
 import { useAlarmMonitor } from "@/hooks/useAlarmMonitor";
 import { ALARM_LABELS } from "@/utils/alarm-status";
 import { parseAlarmDraft } from "@/utils/alarm-form";
-import { saveAlarmLimits } from "@/app/alertas/actions";
+import { saveAlarmLimits } from "@/app/(monitoramento)/alertas/actions";
 import AlarmLimitsForm from "./AlarmLimitsForm";
 import DashboardCard from "@/components/ui/DashboardCard";
+import AlarmSoundControl from "./AlarmSoundControl";
 
 export default function AlarmConfiguration() {
   const monitor = useAlarmMonitor();
   const router = useRouter();
-  const [audioError, setAudioError] = useState("");
   if (!monitor) return null;
   const { config, status } = monitor;
   const unavailable = monitor.source === "mock" || !config;
@@ -105,29 +104,7 @@ export default function AlarmConfiguration() {
             Leituras ausentes, inválidas ou recebidas há mais de 30 segundos não
             geram novos alarmes no dashboard.
           </Typography>
-          <Button
-            variant="outlined"
-            disabled={unavailable}
-            onClick={async () => {
-              setAudioError("");
-              if (monitor.soundEnabled) monitor.disableSound();
-              else
-                try {
-                  await monitor.enableSound();
-                } catch (error) {
-                  setAudioError(
-                    error instanceof Error
-                      ? error.message
-                      : "Som indisponível.",
-                  );
-                }
-            }}
-          >
-            {monitor.soundEnabled
-              ? "Desativar som neste navegador"
-              : "Ativar som neste navegador"}
-          </Button>
-          {audioError && <Alert severity="warning">{audioError}</Alert>}
+          <AlarmSoundControl />
         </Stack>
       </DashboardCard>
     </Stack>

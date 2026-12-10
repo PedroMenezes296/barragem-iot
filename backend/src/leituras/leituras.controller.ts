@@ -7,6 +7,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiTags,
+  ApiServiceUnavailableResponse,
 } from '@nestjs/swagger';
 import { LeiturasService } from './leituras.service.js';
 import { CreateLeituraDto } from './dto/create-leitura.dto.js';
@@ -18,7 +19,7 @@ import {
 @ApiTags('Leituras')
 @ApiInternalServerErrorResponse({
   description:
-    'Erro não tratado de persistência/consulta. Duplicidades também não possuem tratamento específico e resultam em erro interno.',
+    'Erro não tratado durante a consulta de leituras.',
   schema: {
     type: 'object',
     required: ['statusCode', 'message'],
@@ -29,6 +30,10 @@ import {
   },
 })
 @Controller('leituras')
+@ApiServiceUnavailableResponse({
+  description:
+    'Falha ao persistir a leitura; nenhuma confirmação ou notificação de sucesso é emitida.',
+})
 export class LeiturasController {
   constructor(private readonly leiturasService: LeiturasService) {}
 

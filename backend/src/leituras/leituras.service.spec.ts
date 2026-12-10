@@ -97,7 +97,30 @@ describe('LeiturasService', () => {
       nivelUltrassonicoCm: 99,
     });
     expect(result.leitura.nivelUltrassonicoCm).toBe(1.75);
+    expect(result.leitura.percentualNivelPct).toBe(50);
+    expect(result.leitura.estadoNaLeitura).toBe('normal');
+    expect(result.leitura.configuracaoCalculo).toEqual(config);
+    expect(result.leitura.umidadePct).toBeNull();
     expect(notifyCreated).toHaveBeenCalledExactlyOnceWith('calculated');
+  });
+
+  it('persists zero and percentages above 100 without recalculating old query results', async () => {
+    create.mockImplementation(({ data }) => ({
+      ...structuredClone(data),
+      id: 'snapshot',
+    }));
+    const zero = await service.create({
+      ...input,
+      distanciaCm: 5.75,
+      umidadePct: 0,
+    });
+    expect(zero.leitura.percentualNivelPct).toBe(0);
+    expect(zero.leitura.umidadePct).toBe(0);
+    expect(zero.leitura.estadoNaLeitura).toBe('seca');
+    const high = await service.create({ ...input, distanciaCm: 2 });
+    expect(high.leitura.percentualNivelPct).toBe(107.14);
+    expect(high.leitura.estadoNaLeitura).toBe('inundacao');
+    expect(zero.leitura.configuracaoCalculo).toEqual(config);
   });
 
   it.each([

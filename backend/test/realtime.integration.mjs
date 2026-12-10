@@ -11,10 +11,12 @@ import { LeiturasModule } from '../dist/leituras/leituras.module.js';
 import { LeiturasGateway } from '../dist/leituras/leituras.gateway.js';
 import { LeiturasService } from '../dist/leituras/leituras.service.js';
 import { PrismaService } from '../dist/prisma/prisma.service.js';
+import { createMemoryPersistence } from './support/persistence-memory.ts';
 
 const rows = [];
 let failNext = false;
 const prisma = {
+  ...createMemoryPersistence(),
   leitura: {
     async create({ data }) {
       if (failNext) {
@@ -118,7 +120,7 @@ try {
   failNext = true;
   assert.equal(
     (await post({ ...input, idLeitura: 'failed-test' })).status,
-    500,
+    503,
   );
   assert.equal((await post({ ...input, unknown: true })).status, 400);
   await delay(150);

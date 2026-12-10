@@ -1,8 +1,11 @@
 "use client";
 import { createContext, useContext } from "react";
-import type { AlarmPageData } from "@/types/alarms";
+import type { AlarmOccurrence, AlarmPageData } from "@/types/alarms";
 
 export interface AlarmMonitor extends AlarmPageData {
+  occurrence: AlarmOccurrence | null;
+  confirmAlarm: (id: number) => void;
+  silenceAlarm: (id: number) => void;
   soundEnabled: boolean;
   enableSound: () => Promise<void>;
   disableSound: () => void;

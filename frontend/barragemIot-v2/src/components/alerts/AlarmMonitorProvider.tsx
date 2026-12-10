@@ -1,8 +1,14 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { AlarmMonitorContext } from "@/hooks/useAlarmMonitor";
 import { currentAlarmStatus } from "@/utils/alarm-status";
 import type { AlarmPageData } from "@/types/alarms";
+import {
+  alarmOccurrenceReducer,
+  initialAlarmOccurrenceState,
+  shouldPlayAlarm,
+} from "@/utils/alarm-occurrence";
+import { startAlarmSiren } from "@/lib/alarm-siren";
 
 export default function AlarmMonitorProvider({
   data,
@@ -11,43 +17,45 @@ export default function AlarmMonitorProvider({
   data: AlarmPageData;
   children: ReactNode;
 }) {
-  const [now, setNow] = useState(0);
+  const [state, dispatch] = useReducer(
+    alarmOccurrenceReducer,
+    initialAlarmOccurrenceState,
+  );
   const [soundEnabled, setSoundEnabled] = useState(false);
   const audio = useRef<AudioContext | null>(null);
-  const status = currentAlarmStatus(data.status, now);
+  const stopSiren = useRef<(() => void) | null>(null);
+  const status = currentAlarmStatus(data.status, state.now);
+  const occurrence = state.occurrence;
+  const playSound = shouldPlayAlarm(occurrence, soundEnabled);
   useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1000);
+    const sync = () => dispatch({ type: "sync", data, now: Date.now() });
+    sync();
+    const timer = setInterval(sync, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [data]);
   useEffect(
     () => () => {
+      stopSiren.current?.();
       void audio.current?.close().catch(() => undefined);
     },
     [],
   );
   useEffect(() => {
-    if (!status?.alarmeAtivo || !soundEnabled || data.source !== "api") return;
-    const beep = () => {
-      const context = audio.current;
-      if (!context || context.state !== "running") return;
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.frequency.value = 880;
-      gain.gain.setValueAtTime(0.07, context.currentTime);
-      gain.gain.exponentialRampToValueAtTime(0.001, context.currentTime + 0.3);
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-      oscillator.onended = () => {
-        oscillator.disconnect();
-        gain.disconnect();
-      };
-      oscillator.start();
-      oscillator.stop(context.currentTime + 0.3);
+    const context = audio.current;
+    if (
+      !playSound ||
+      data.source === "mock" ||
+      !context ||
+      context.state !== "running"
+    )
+      return;
+    const stop = startAlarmSiren(context);
+    stopSiren.current = stop;
+    return () => {
+      stop();
+      if (stopSiren.current === stop) stopSiren.current = null;
     };
-    beep();
-    const timer = setInterval(beep, 5000);
-    return () => clearInterval(timer);
-  }, [status?.alarmeAtivo, status?.estado, soundEnabled, data.source]);
+  }, [playSound, occurrence?.id, data.source]);
 
   async function enableSound() {
     if (!window.AudioContext)
@@ -65,9 +73,23 @@ export default function AlarmMonitorProvider({
       value={{
         ...data,
         status,
+        occurrence,
+        confirmAlarm: (id) => {
+          if (occurrence?.id !== id) return;
+          stopSiren.current?.();
+          dispatch({ type: "confirm", id });
+        },
+        silenceAlarm: (id) => {
+          if (occurrence?.id !== id) return;
+          stopSiren.current?.();
+          dispatch({ type: "silence", id });
+        },
         soundEnabled,
         enableSound,
-        disableSound: () => setSoundEnabled(false),
+        disableSound: () => {
+          stopSiren.current?.();
+          setSoundEnabled(false);
+        },
       }}
     >
       {children}

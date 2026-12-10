@@ -1,3 +1,5 @@
+import type { AlarmConfigDto, LeituraResponseDto } from "@/generated/api/models";
+
 export interface Reading {
   readingId?: string;
   id: string;
@@ -9,6 +11,9 @@ export interface Reading {
   ultrasonicLevelCm: number | null;
   resistiveLevelCm: number | null;
   humidityPct: number | null;
+  levelPercentagePct?: number | null;
+  stateAtReading?: LeituraResponseDto["estadoNaLeitura"];
+  calculationConfig?: AlarmConfigDto | null;
 }
 export interface ReadingData {
   source: "api" | "mock";

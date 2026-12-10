@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, readFile, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { Test } from '@nestjs/testing';
@@ -9,6 +9,7 @@ import { io } from 'socket.io-client';
 import { AlertasModule } from '../dist/alertas/alertas.module.js';
 import { LeiturasModule } from '../dist/leituras/leituras.module.js';
 import { PrismaService } from '../dist/prisma/prisma.service.js';
+import { createMemoryPersistence } from './support/persistence-memory.ts';
 
 const directory = await mkdtemp(join(tmpdir(), 'barragem-alarm-http-'));
 assert.equal(
@@ -20,12 +21,14 @@ const previous = process.env.ALARM_CONFIG_FILE;
 process.env.ALARM_CONFIG_FILE = join(directory, 'config.json');
 let latest = null;
 const rows = [];
+const persistence = createMemoryPersistence();
 async function application() {
   const module = await Test.createTestingModule({
     imports: [AlertasModule, LeiturasModule],
   })
     .overrideProvider(PrismaService)
     .useValue({
+      ...persistence,
       leitura: {
         findFirst: async ({ where }) =>
           rows.findLast((row) => row.idDispositivo === where.idDispositivo) ??
@@ -220,11 +223,8 @@ try {
     'atencao',
   );
   latest.recebidoEm = new Date(Date.now() - 31_000);
-  const savedConfig = JSON.parse(
-    await readFile(process.env.ALARM_CONFIG_FILE, 'utf8'),
-  );
-  savedConfig.referenciaDesde = new Date(Date.now() - 60_000).toISOString();
-  await writeFile(process.env.ALARM_CONFIG_FILE, JSON.stringify(savedConfig));
+  const savedConfig = persistence.configurations.get('reservatorio');
+  savedConfig.referenciaDesde = new Date(Date.now() - 60_000);
   await app.close();
   app = await application();
   url = await app.getUrl();
