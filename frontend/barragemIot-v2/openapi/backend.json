@@ -1,0 +1,756 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/": {
+      "get": {
+        "operationId": "AppController_getHello",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Mensagem padrão da aplicação.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string",
+                  "example": "Hello World!"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Consultar a mensagem inicial da aplicação",
+        "tags": [
+          "Aplicação"
+        ]
+      }
+    },
+    "/leituras": {
+      "post": {
+        "description": "Valida o JSON V1 e persiste os campos no MongoDB. Campos desconhecidos são rejeitados. Atualmente os quatro campos de medição são opcionais individualmente, sem exigir ao menos um deles. Não há confirmação idempotente para reenvios duplicados.",
+        "operationId": "LeiturasController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateLeituraDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Leitura armazenada com sucesso.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateLeituraResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "JSON inválido, campo obrigatório ausente, valor inválido ou propriedade desconhecida.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "message",
+                    "error"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "example": 400
+                    },
+                    "message": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      ],
+                      "example": [
+                        "versao must be equal to 1"
+                      ]
+                    },
+                    "error": {
+                      "type": "string",
+                      "example": "Bad Request"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro não tratado durante a consulta de leituras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "example": 500
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha ao persistir a leitura; nenhuma confirmação ou notificação de sucesso é emitida."
+          }
+        },
+        "summary": "Receber e armazenar uma leitura dos sensores",
+        "tags": [
+          "Leituras"
+        ]
+      },
+      "get": {
+        "description": "Retorna as leituras em ordem decrescente de recebidoEm. Não há filtros, parâmetros de consulta ou paginação implementados.",
+        "operationId": "LeiturasController_findAll",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Lista de leituras, vazia quando não há registros.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LeituraResponseDto"
+                  }
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro não tratado durante a consulta de leituras.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "statusCode",
+                    "message"
+                  ],
+                  "properties": {
+                    "statusCode": {
+                      "type": "integer",
+                      "example": 500
+                    },
+                    "message": {
+                      "type": "string",
+                      "example": "Internal server error"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha ao persistir a leitura; nenhuma confirmação ou notificação de sucesso é emitida."
+          }
+        },
+        "summary": "Consultar todas as leituras armazenadas",
+        "tags": [
+          "Leituras"
+        ]
+      }
+    },
+    "/alertas/configuracao": {
+      "get": {
+        "operationId": "AlertasController_getConfig",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmConfigDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha ao consultar ou persistir a configuração ou o estado dos alarmes."
+          }
+        },
+        "summary": "Consultar limites persistidos dos alarmes da maquete",
+        "tags": [
+          "Alertas"
+        ]
+      },
+      "put": {
+        "operationId": "AlertasController_update",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAlarmConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmConfigDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Limites ou dispositivo inválidos."
+          },
+          "503": {
+            "description": "Falha ao consultar ou persistir a configuração ou o estado dos alarmes."
+          }
+        },
+        "summary": "Salvar calibração de 100% e limites percentuais; exige 0 <= seca < atenção < inundação <= 100%",
+        "tags": [
+          "Alertas"
+        ]
+      }
+    },
+    "/alertas/estado": {
+      "get": {
+        "operationId": "AlertasController_getStatus",
+        "parameters": [
+          {
+            "name": "idDispositivo",
+            "required": false,
+            "in": "query",
+            "description": "Dispositivo solicitante. Outro dispositivo recebe estado desativado.",
+            "schema": {
+              "example": "arduino-mega-01",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlarmStatusDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Falha ao consultar ou persistir a configuração ou o estado dos alarmes."
+          }
+        },
+        "summary": "Avaliar a última leitura recebida do dispositivo configurado; expira após 30 segundos",
+        "tags": [
+          "Alertas"
+        ]
+      }
+    },
+    "/meteorologia/previsao": {
+      "get": {
+        "operationId": "MeteorologiaController_getForecast",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ForecastResponseDto"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Localização não configurada ou previsão temporariamente indisponível."
+          }
+        },
+        "summary": "Previsão de precipitação para hoje e os próximos seis dias; consulta atualizada a cada 2 horas e na mudança do dia local.",
+        "tags": [
+          "Meteorologia"
+        ]
+      }
+    }
+  },
+  "info": {
+    "title": "BarragemIoT API",
+    "description": "API de recebimento e consulta de leituras dos sensores de monitoramento de barragens. Documenta o comportamento atualmente implementado.",
+    "version": "1.0.0",
+    "contact": {}
+  },
+  "tags": [],
+  "servers": [],
+  "components": {
+    "schemas": {
+      "CreateLeituraDto": {
+        "type": "object",
+        "properties": {
+          "versao": {
+            "type": "integer",
+            "enum": [
+              1
+            ],
+            "description": "Versão do contrato JSON, atualmente igual a 1.",
+            "example": 1
+          },
+          "idDispositivo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Identificador estável do Arduino.",
+            "example": "arduino-mega-01"
+          },
+          "idLeitura": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Identificador da medição, preservado em reenvios. A combinação com idDispositivo é única no banco.",
+            "example": "arduino-mega-01-20261022T160000-001"
+          },
+          "timestampRtc": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "(Z|[+-]\\d{2}:\\d{2})$",
+            "description": "Data e hora da medição no RTC em ISO 8601 com fuso obrigatório.",
+            "example": "2026-10-22T16:00:00-03:00"
+          },
+          "distanciaCm": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Distância do HC-SR04 à superfície da água, em cm; entrada do cálculo no backend (referência - distância). Faixa mensurável: 2 a 400 cm e até a referência. Fora dela, nível salvo como null. Omitir quando indisponível; também aceita null.",
+            "example": 35.7
+          },
+          "nivelUltrassonicoCm": {
+            "type": "number",
+            "deprecated": true,
+            "minimum": 0,
+            "nullable": true,
+            "description": "Legado: aceito temporariamente para compatibilidade, mas ignorado. O backend calcula o nível exclusivamente pela distância e referência configurada.",
+            "example": 14.3
+          },
+          "nivelResistivoCm": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Nível da água em cm dentro da faixa calibrada do sensor resistivo. Omitir sem calibração; o validador atual também aceita null.",
+            "example": 3.2
+          },
+          "umidadePct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "nullable": true,
+            "description": "Umidade relativa do ar em porcentagem. Omitir quando indisponível; o validador atual também aceita null.",
+            "example": 65
+          }
+        },
+        "required": [
+          "versao",
+          "idDispositivo",
+          "idLeitura",
+          "timestampRtc"
+        ]
+      },
+      "AlarmConfigDto": {
+        "type": "object",
+        "properties": {
+          "versao": {
+            "type": "number",
+            "enum": [
+              1,
+              2
+            ],
+            "description": "1: configuração legada em cm, pendente de calibração; 2: limites percentuais."
+          },
+          "alturaCheioCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "secaPct": {
+            "type": "number",
+            "default": 20
+          },
+          "atencaoPct": {
+            "type": "number",
+            "default": 80
+          },
+          "inundacaoPct": {
+            "type": "number",
+            "default": 95
+          },
+          "idDispositivo": {
+            "type": "string"
+          },
+          "ativo": {
+            "type": "boolean"
+          },
+          "distanciaFundoCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "secaCm": {
+            "type": "number",
+            "nullable": true,
+            "deprecated": true,
+            "description": "Somente na configuração legada V1, para conversão explícita."
+          },
+          "atencaoCm": {
+            "type": "number",
+            "nullable": true,
+            "deprecated": true,
+            "description": "Somente na configuração legada V1, para conversão explícita."
+          },
+          "inundacaoCm": {
+            "type": "number",
+            "nullable": true,
+            "deprecated": true,
+            "description": "Somente na configuração legada V1, para conversão explícita."
+          },
+          "atualizadoEm": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "nivelMaximoConfiguravelCm": {
+            "type": "number",
+            "nullable": true,
+            "example": 3.75,
+            "description": "distanciaFundoCm - 2; null sem referência configurada."
+          }
+        },
+        "required": [
+          "versao",
+          "alturaCheioCm",
+          "secaPct",
+          "atencaoPct",
+          "inundacaoPct",
+          "idDispositivo",
+          "ativo",
+          "distanciaFundoCm",
+          "secaCm",
+          "atencaoCm",
+          "inundacaoCm",
+          "atualizadoEm",
+          "nivelMaximoConfiguravelCm"
+        ]
+      },
+      "LeituraResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "ObjectId do MongoDB exposto pelo Prisma como id.",
+            "example": "507f1f77bcf86cd799439011"
+          },
+          "versao": {
+            "type": "integer",
+            "description": "Versão do contrato armazenada.",
+            "example": 1
+          },
+          "idDispositivo": {
+            "type": "string",
+            "description": "Identificador do dispositivo.",
+            "example": "arduino-mega-01"
+          },
+          "idLeitura": {
+            "type": "string",
+            "description": "Identificador da medição.",
+            "example": "arduino-mega-01-20261022T160000-001"
+          },
+          "timestampRtc": {
+            "type": "string",
+            "description": "Horário da medição armazenado como texto ISO 8601 com fuso.",
+            "example": "2026-10-22T16:00:00-03:00"
+          },
+          "distanciaCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Distância sensor–água em cm; null quando ausente.",
+            "example": 35.7
+          },
+          "nivelUltrassonicoCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Nível em cm calculado pelo backend (distanciaFundoCm - distanciaCm); null sem referência válida para o dispositivo ou distância mensurável. Zero é válido.",
+            "example": 14.3
+          },
+          "nivelResistivoCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Nível resistivo em cm; null quando ausente.",
+            "example": 3.2
+          },
+          "umidadePct": {
+            "type": "number",
+            "nullable": true,
+            "description": "Umidade relativa em porcentagem; null quando ausente.",
+            "example": 65
+          },
+          "percentualNivelPct": {
+            "type": "number",
+            "nullable": true,
+            "example": 50,
+            "description": "Percentual calculado e salvo na chegada da leitura; null em registros antigos ou sem calibração."
+          },
+          "estadoNaLeitura": {
+            "type": "string",
+            "enum": [
+              "desativado",
+              "sem_dados",
+              "desatualizado",
+              "normal",
+              "seca",
+              "atencao",
+              "inundacao"
+            ],
+            "nullable": true,
+            "description": "Classificação histórica no recebimento; não representa a validade atual da leitura."
+          },
+          "configuracaoCalculo": {
+            "nullable": true,
+            "description": "Cópia imutável da configuração usada no cálculo; null em leituras antigas.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AlarmConfigDto"
+              }
+            ]
+          },
+          "recebidoEm": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Horário de recebimento gerado no backend e salvo no banco, serializado em UTC.",
+            "example": "2026-10-22T19:00:01.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "versao",
+          "idDispositivo",
+          "idLeitura",
+          "timestampRtc",
+          "distanciaCm",
+          "nivelUltrassonicoCm",
+          "nivelResistivoCm",
+          "umidadePct",
+          "percentualNivelPct",
+          "estadoNaLeitura",
+          "configuracaoCalculo",
+          "recebidoEm"
+        ]
+      },
+      "CreateLeituraResponseDto": {
+        "type": "object",
+        "properties": {
+          "mensagem": {
+            "type": "string",
+            "description": "Confirmação de armazenamento.",
+            "example": "Leitura armazenada com sucesso!"
+          },
+          "leitura": {
+            "description": "Leitura persistida no MongoDB.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LeituraResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "mensagem",
+          "leitura"
+        ]
+      },
+      "UpdateAlarmConfigDto": {
+        "type": "object",
+        "properties": {
+          "idDispositivo": {
+            "type": "string",
+            "example": "arduino-mega-01"
+          },
+          "ativo": {
+            "type": "boolean",
+            "example": false
+          },
+          "distanciaFundoCm": {
+            "type": "number",
+            "minimum": 2,
+            "maximum": 400,
+            "exclusiveMinimum": true,
+            "example": 5.75,
+            "description": "Distância sensor–fundo com reservatório vazio. O máximo mensurável é esta referência menos 2 cm."
+          },
+          "secaPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 20,
+            "description": "Percentual de seca: alarme entre zero e secaPct, inclusive. Padrão: 20%."
+          },
+          "atencaoPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 80,
+            "description": "Percentual de atenção: >= atencaoPct e < inundacaoPct. Padrão: 80%."
+          },
+          "inundacaoPct": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 95,
+            "description": "Percentual de inundação: alarme quando >= inundacaoPct. Padrão: 95%."
+          },
+          "alturaCheioCm": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "description": "Altura da água em 100%, independente do limite de inundação. Máximo: distanciaFundoCm - 2."
+          }
+        },
+        "required": [
+          "idDispositivo",
+          "ativo",
+          "distanciaFundoCm",
+          "secaPct",
+          "atencaoPct",
+          "inundacaoPct",
+          "alturaCheioCm"
+        ]
+      },
+      "AlarmStatusDto": {
+        "type": "object",
+        "properties": {
+          "idDispositivo": {
+            "type": "string",
+            "description": "Dispositivo ao qual este comando se aplica."
+          },
+          "estado": {
+            "type": "string",
+            "enum": [
+              "desativado",
+              "sem_dados",
+              "desatualizado",
+              "normal",
+              "seca",
+              "atencao",
+              "inundacao"
+            ]
+          },
+          "alarmeAtivo": {
+            "type": "boolean"
+          },
+          "nivelCm": {
+            "type": "number",
+            "nullable": true
+          },
+          "percentualNivelPct": {
+            "type": "number",
+            "nullable": true,
+            "description": "Percentual da altura: nivelCm / alturaCheioCm * 100, sem limitar a 100%. Disponível mesmo com alarmes desativados; null sem calibração ou leitura válida. Não representa volume nem confirmação do alarme físico."
+          },
+          "idLeitura": {
+            "type": "string",
+            "nullable": true
+          },
+          "recebidoEm": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "idDispositivo",
+          "estado",
+          "alarmeAtivo",
+          "nivelCm",
+          "percentualNivelPct",
+          "idLeitura",
+          "recebidoEm"
+        ]
+      },
+      "ForecastDayDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "string",
+            "example": "2026-11-25",
+            "description": "Dia local da previsão (YYYY-MM-DD)."
+          },
+          "precipitacaoMm": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "description": "Precipitação total prevista em mm; null indica dado ausente."
+          }
+        },
+        "required": [
+          "data",
+          "precipitacaoMm"
+        ]
+      },
+      "ForecastResponseDto": {
+        "type": "object",
+        "properties": {
+          "fonte": {
+            "type": "string",
+            "example": "Open-Meteo"
+          },
+          "localidade": {
+            "type": "string",
+            "example": "Local do reservatório"
+          },
+          "fusoHorario": {
+            "type": "string",
+            "example": "America/Sao_Paulo"
+          },
+          "consultadoEm": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Horário em que a previsão foi consultada no provedor."
+          },
+          "dias": {
+            "description": "Hoje e os próximos seis dias, no fuso configurado.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ForecastDayDto"
+            }
+          }
+        },
+        "required": [
+          "fonte",
+          "localidade",
+          "fusoHorario",
+          "consultadoEm",
+          "dias"
+        ]
+      }
+    }
+  }
+}
