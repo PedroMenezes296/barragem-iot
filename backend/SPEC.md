@@ -1,0 +1,92 @@
+# Backend — BarragemIot
+
+O backend recebe a telemetria da maquete, calcula indicadores e disponibiliza os dados ao painel. Usa NestJS e TypeScript, com Prisma 6 e MongoDB. Os módulos principais são `leituras`, `alertas`, `meteorologia` e `prisma`. Contexto geral: [spec do projeto](../SPEC.md).
+
+## API e contrato de leituras
+
+| Operação | Comportamento |
+| --- | --- |
+| `POST /leituras` | Valida, calcula e persiste uma leitura; retorna HTTP 201 com `{ mensagem, leitura }`. |
+| `GET /leituras` | Retorna todas as leituras, por `recebidoEm` decrescente, sem filtros ou paginação remotos. |
+| `GET /alertas/configuracao` | Retorna a configuração compartilhada com painel e Arduino. |
+| `PUT /alertas/configuracao` | Salva dispositivo, ativação, calibração e limites percentuais. |
+| `GET /alertas/estado` | Avalia a última leitura recebida; aceita `idDispositivo` opcional. |
+| `GET /meteorologia/previsao` | Retorna sete dias de precipitação prevista e informações da consulta. |
+
+O contrato HTTP detalhado está nos DTOs e no Swagger em `/api/docs`, com JSON em `/api/docs-json`. A validação global rejeita campos desconhecidos.
+
+O JSON V1 do dispositivo contém:
+
+| Campo | Regra |
+| --- | --- |
+| `versao` | Inteiro igual a 1. |
+| `idDispositivo`, `idLeitura` | Textos não vazios; identificam equipamento e medição. |
+| `timestampRtc` | Horário da coleta em ISO 8601 com fuso explícito. |
+| `distanciaCm` | Distância até a água, numérica e não negativa; opcional/anulável. |
+| `nivelResistivoCm` | Nível em centímetros, não negativo e somente após calibração; opcional/anulável. |
+| `umidadePct` | Umidade entre 0 e 100%; opcional/anulável. |
+| `nivelUltrassonicoCm` | Entrada legada opcional/anulável, validada mas ignorada; o backend calcula o valor salvo. |
+
+Falhas de sensor devem resultar em omissão do valor, nunca em zero inventado. O DTO atual aceita uma requisição sem medições: não implementa a exigência conjunta de ao menos uma medição dos documentos antigos. Temperatura não integra a V1.
+
+O schema declara unicidade por `(idDispositivo, idLeitura)`. Reenvios da mesma medição preservam seus identificadores e valores, mas o serviço atual faz inserção direta: não há confirmação idempotente HTTP 200. Violações de unicidade e outros erros de persistência de leituras seguem o tratamento padrão HTTP 500; entrada inválida retorna 400.
+
+## Nível, percentual e alarmes
+
+O backend calcula `nivelUltrassonicoCm = distanciaFundoCm - distanciaCm` com duas casas decimais. A distância deve estar entre 2 e 400 cm, até a referência e pertencer ao dispositivo configurado. Sem essas condições, o nível é `null`. O cálculo independe da ativação dos alarmes.
+
+`percentualNivelPct = nivelUltrassonicoCm / alturaCheioCm × 100`. O percentual é arredondado a duas casas antes da classificação, com aritmética equivalente à do firmware. Zero é válido e valores acima de 100% são preservados. O indicador representa altura relativa, sem cálculo de volume.
+
+A configuração percentual V2 exige `2 < distanciaFundoCm <= 400`, `0 < alturaCheioCm <= distanciaFundoCm - 2` e `0 <= secaPct < atencaoPct < inundacaoPct <= 100`. Os padrões de instalações novas são 20/80/95%, desativados e sem calibração presumida.
+
+| Faixa padrão | Estado |
+| --- | --- |
+| Até 20%, inclusive | `seca` |
+| Acima de 20% e abaixo de 80% | `normal` |
+| De 80% até abaixo de 95% | `atencao` |
+| A partir de 95% | `inundacao` |
+
+A classificação ocorre por intervalo em cada leitura válida, sem histerese nem permanência mínima. Configurações V1 existentes continuam usando centímetros até conversão explícita, com preservação dos valores originais.
+
+O estado atual usa a última leitura **recebida** do dispositivo e expira após 30 segundos, independentemente do RTC. Também distingue `desativado`, `sem_dados` e `desatualizado`. Uma consulta por outro dispositivo retorna estado desativado e valores nulos. Alarmes desativados permitem consultar nível e percentual válidos. Alterar calibração ou dispositivo exige uma nova leitura para avaliação; não recalcula o histórico.
+
+## Persistência e atualização
+
+| Coleção | Conteúdo |
+| --- | --- |
+| `leituras` | Telemetria, recebimento, nível e percentual calculados, estado histórico e cópia da configuração usada. |
+| `configuracoes_alarmes` | Configuração compartilhada, início de validade da calibração e conteúdo original importado. |
+| `estados_alarmes` | Última avaliação consultada por dispositivo. |
+| `previsoes_meteorologicas` | Histórico das consultas meteorológicas validadas. |
+
+Leituras antigas sem os campos calculados continuam com esses valores nulos, sem preenchimento retroativo. Gravações de leituras e alterações de configuração são serializadas para uma instância do backend. A configuração ativa é única e associa-se a um dispositivo.
+
+Se não existir configuração no banco, o backend importa e valida `ALARM_CONFIG_FILE` (padrão `.data/alertas.json`), preservando o original. Sem arquivo, grava os padrões desativados; arquivo inválido impede a importação. Após importar, o MongoDB passa a ser a fonte da configuração. A conversão V1 preserva também a cópia `.v1.json`.
+
+Socket.IO usa a mesma porta HTTP, path `/socket.io`, namespace `/` e transporte WebSocket. `leitura:criada` envia `{ id }` somente após persistir; `alertas:configuracao` avisa sobre configuração salva. São avisos para reconsulta HTTP, sem log durável ou garantia de entrega. Falha no aviso não desfaz uma leitura salva. Escritas diretas no banco não emitem eventos.
+
+`WS_ALLOWED_ORIGINS` controla origens de navegador no handshake; o padrão permite `localhost:3001` e `127.0.0.1:3001` via HTTP. Clientes sem `Origin` são aceitos. Não há autenticação implementada nem coordenação entre múltiplas instâncias.
+
+## Meteorologia
+
+A integração Open-Meteo consulta `precipitation_sum` em milímetros para hoje e os seis dias seguintes, no fuso configurado. Não depende do RTC nem altera os alarmes de nível.
+
+Uma previsão validada é persistida antes da resposta e reutilizada por até duas horas, inclusive após reinício. A chave considera coordenadas, localidade, fuso e dia local. Mudança de dia ou localização exige nova consulta. Consultas simultâneas da mesma janela são agrupadas; após falha, há intervalo de um minuto para nova tentativa. Cada renovação preserva o histórico. Valores ausentes permanecem nulos; falhas de configuração, provedor ou banco retornam indisponibilidade HTTP 503, sem previsão fictícia.
+
+## Integração com o hardware
+
+O firmware em `hardware/arduino_pi5_ethernet/` usa Mega 2560, W5100, HC-SR04, DHT e RTC DS3231. Envia JSON por HTTP a cada cinco segundos na maquete, sem acesso direto ao banco. A calibração resistiva ainda está indefinida no fonte; esse nível é omitido enquanto indisponível.
+
+A placa consulta a configuração ao iniciar a comunicação e a cada dez segundos. Calcula nível, percentual e alarme físico localmente; envia a distância para cálculo independente no backend. `/alertas/estado` não comanda o buzzer ou relé. A última configuração válida fica em duas cópias versionadas com CRC na EEPROM e é recuperada sem rede.
+
+Falha de comunicação preserva a configuração e a avaliação local das novas amostras. Uma medição inválida ou sem atualização válida há mais de um segundo preserva um alarme de nível já ativo. Sem alarme ativo, falta de configuração ou medição gera sinal intermitente de falha apenas no buzzer. Desativação explícita silencia o buzzer e desliga o relé. Existem trechos síncronos; não há prazo de tempo real garantido.
+
+Salvar no painel não instala firmware nem confirma atuação física. Durante desconexão, placa e backend podem usar configurações diferentes. O funcionamento físico depende da versão gravada, rede e calibração da montagem; compilar ou simular o fonte não comprova esses aspectos.
+
+## Ambiente e execução
+
+Em `backend/`, usar `npm ci` e `npm run start:dev`. Configurar `DATABASE_URL` no `.env`; o backend depende de MongoDB acessível. `HOST` e `PORT` têm padrões `127.0.0.1` e `3000`. Para o Arduino acessar, a escuta deve aceitar a interface da rede e o firmware deve apontar para o IP real do servidor.
+
+As variáveis `WEATHER_LATITUDE`, `WEATHER_LONGITUDE`, `WEATHER_LOCATION_NAME` e `WEATHER_TIMEZONE` configuram a previsão. O exemplo `.env.weather.example` usa Bagé/RS e `America/Sao_Paulo`; `.env.websocket.example` documenta as origens permitidas. Preservar credenciais no servidor e reiniciar após mudar o ambiente.
+
+O schema MongoDB usa `prisma generate` e `prisma db push`, sem migrations SQL ou reset de dados. `npm run api:export` exporta os DTOs para o snapshot OpenAPI do frontend sem iniciar o servidor ou conectar ao banco. Os scripts de verificação disponíveis estão em `package.json`; selecionar somente os necessários à alteração conforme o [AGENTS.md](../AGENTS.md).

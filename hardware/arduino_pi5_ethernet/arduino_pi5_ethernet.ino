@@ -1,6 +1,6 @@
 /*
  * PI5 - Arduino Mega 2560 + Ethernet Shield W5100
- * Contrato: docs/contrato-leituras-hardware.md (V1)
+ * Contrato: backend/SPEC.md (leituras V1 e integracao com o hardware)
  *
  * Bibliotecas externas: Ethernet, DHT sensor library (Adafruit), RTClib (Adafruit).
  * Sem delay() nem pulseIn(): HC-SR04 usa interrupcao externa no ECHO e agenda com micros/millis.
