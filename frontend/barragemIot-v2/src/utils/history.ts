@@ -1,6 +1,19 @@
 import type { Reading } from "@/types/domain";
 export type HistoryPeriod = "all" | "1" | "7";
 
+export const PREDICTION_READING_COUNT = 14;
+
+export function selectPredictionReadings(
+  readings: Reading[],
+  deviceId: string,
+): Reading[] {
+  return readings
+    .filter((reading) => reading.deviceId === deviceId)
+    .sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp))
+    .slice(0, PREDICTION_READING_COUNT)
+    .reverse();
+}
+
 export function filterReadings(
   readings: Reading[],
   period: HistoryPeriod,

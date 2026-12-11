@@ -10,6 +10,7 @@ import RainForecastSection, {
   RainForecastLoading,
 } from "./RainForecastSection";
 import MetricCard from "./MetricCard";
+import FpgaPredictionCard from "./FpgaPredictionCard";
 import type { ReadingData, Device } from "@/types/domain";
 import { formatDateTime, formatValue } from "@/utils/formatters";
 interface Props extends ReadingData {
@@ -132,6 +133,7 @@ export default function OverviewDashboard({
           />
         </Stack>
       </Box>
+      <FpgaPredictionCard demo={mock} />
     </Stack>
   );
 }
