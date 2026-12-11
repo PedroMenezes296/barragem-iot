@@ -21,4 +21,6 @@ export * from './leituraResponseDtoEstadoNaLeitura';
 export * from './leiturasControllerCreate400';
 export * from './leiturasControllerCreate500';
 export * from './leiturasControllerFindAll500';
+export * from './preverFpgaDto';
+export * from './previsaoFpgaResponseDto';
 export * from './updateAlarmConfigDto';

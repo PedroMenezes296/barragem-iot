@@ -6,13 +6,15 @@ O BarragemIot é um protótipo acadêmico do Projeto Integrador V de Engenharia 
 
 O Arduino Mega 2560 coleta a distância até a água com o HC-SR04 e dispõe de sensor resistivo complementar, DHT para umidade e RTC para horário. A comunicação com o backend usa Ethernet Shield W5100 e HTTP. O backend NestJS valida e persiste os dados em MongoDB por meio do Prisma; o frontend Next.js apresenta medições, histórico, previsão de chuva e alarmes configuráveis.
 
+O painel também solicita previsões de nível a um modelo executado na FPGA, com entradas manuais ou cotas selecionadas do histórico. O backend faz a ponte com a JTAG UART no computador conectado à placa. Essa previsão não altera os alarmes da maquete; o comportamento de cada entrada e seus limites estão nas specs específicas.
+
 Arduino e backend calculam o nível independentemente com referências compartilhadas. O alarme físico é decidido localmente pela placa, permitindo operação com a última configuração válida mesmo sem rede. O painel recebe notificações de atualização pelo backend e oferece seus próprios avisos visuais e sonoros.
 
 ## Limites do protótipo
 
 As medições dependem da montagem e da calibração dos sensores. O percentual indica altura relativa da água, sem equivalência automática com volume armazenado. Os alarmes da maquete e a previsão de chuva não constituem uma avaliação de segurança de barragens reais.
 
-A aplicação possui integração com dados da API e um modo explícito de demonstração. A lista de eventos meteorológicos e a inscrição por e-mail permanecem demonstrativas. Pesquisa com ANA/HidroWeb, modelos preditivos e FPGA são contexto de estudo, sem integração implementada no fluxo atual.
+A aplicação possui integração com dados da API e um modo explícito de demonstração. A lista de eventos meteorológicos e a inscrição por e-mail permanecem demonstrativas. A pesquisa com ANA/HidroWeb não possui integração automática com o fluxo atual. Os arquivos do modelo treinado e a configuração de hardware Nios II são externos ao repositório; a execução da inferência depende deles e da placa programada.
 
 ## Documentação específica
 
@@ -20,4 +22,4 @@ A aplicação possui integração com dados da API e um modo explícito de demon
 - [Frontend](frontend/barragemIot-v2/SPEC.md): páginas, apresentação dos dados, integração com a API e experiência de monitoramento.
 - [Instruções para agentes](AGENTS.md): manutenção do código e destas specs.
 
-Os PNGs em `docs/` são referências conceituais preservadas. Eles incluem propostas antigas, como ESP12F e FPGA, e não definem a arquitetura implementada.
+Os PNGs em `docs/` são referências conceituais preservadas. Eles incluem propostas antigas, como ESP12F, e não definem a arquitetura implementada.

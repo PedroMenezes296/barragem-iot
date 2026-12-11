@@ -6,6 +6,7 @@ import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { AlertasModule } from './alertas/alertas.module.js';
 import { MeteorologiaModule } from './meteorologia/meteorologia.module.js';
+import { PrevisoesModule } from './previsoes/previsoes.module.js';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { MeteorologiaModule } from './meteorologia/meteorologia.module.js';
     LeiturasModule,
     AlertasModule,
     MeteorologiaModule,
+    PrevisoesModule,
     PrismaModule,
   ],
   controllers: [AppController],

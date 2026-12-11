@@ -1,6 +1,6 @@
 # Backend — BarragemIot
 
-O backend recebe a telemetria da maquete, calcula indicadores e disponibiliza os dados ao painel. Usa NestJS e TypeScript, com Prisma 6 e MongoDB. Os módulos principais são `leituras`, `alertas`, `meteorologia` e `prisma`. Contexto geral: [spec do projeto](../SPEC.md).
+O backend recebe a telemetria da maquete, calcula indicadores e disponibiliza os dados ao painel. Usa NestJS e TypeScript, com Prisma 6 e MongoDB. Os módulos principais são `leituras`, `alertas`, `meteorologia`, `previsoes` e `prisma`. Contexto geral: [spec do projeto](../SPEC.md).
 
 ## API e contrato de leituras
 
@@ -12,6 +12,7 @@ O backend recebe a telemetria da maquete, calcula indicadores e disponibiliza os
 | `PUT /alertas/configuracao` | Salva dispositivo, ativação, calibração e limites percentuais. |
 | `GET /alertas/estado` | Avalia a última leitura recebida; aceita `idDispositivo` opcional. |
 | `GET /meteorologia/previsao` | Retorna sete dias de precipitação prevista e informações da consulta. |
+| `POST /previsoes/fpga` | Executa inferência pela JTAG UART; retorna HTTP 201 com `{ previsaoCm }`. |
 
 O contrato HTTP detalhado está nos DTOs e no Swagger em `/api/docs`, com JSON em `/api/docs-json`. A validação global rejeita campos desconhecidos.
 
@@ -73,6 +74,18 @@ A integração Open-Meteo consulta `precipitation_sum` em milímetros para hoje 
 
 Uma previsão validada é persistida antes da resposta e reutilizada por até duas horas, inclusive após reinício. A chave considera coordenadas, localidade, fuso e dia local. Mudança de dia ou localização exige nova consulta. Consultas simultâneas da mesma janela são agrupadas; após falha, há intervalo de um minuto para nova tentativa. Cada renovação preserva o histórico. Valores ausentes permanecem nulos; falhas de configuração, provedor ou banco retornam indisponibilidade HTTP 503, sem previsão fictícia.
 
+## Previsão pela FPGA
+
+`POST /previsoes/fpga` recebe `{ entradas: number[] }` com exatamente 14 números finitos. A ordem segue o modelo treinado: cotas diárias em cm, da mais antiga à mais recente, seguidas pelas chuvas diárias em mm. Cada entrada deve estar entre -21474836,48 e 21474836,47 para caber, após multiplicação por 100 e arredondamento, no inteiro de 32 bits com sinal do Nios II. Entradas inválidas retornam 400.
+
+O fluxo do histórico do painel envia provisoriamente 14 cotas em cm (`nivelUltrassonicoCm`), da mais antiga à mais recente, tratando cada medição como um dia. O contrato numérico permanece o mesmo; o backend não consulta o histórico nem transforma essas cotas em pares de cota e chuva. A compatibilidade desse vetor composto somente de cotas com o modelo externo ainda não foi verificada. A resposta contém um único `previsaoCm`, sem série de previsões para os 14 dias seguintes.
+
+O serviço abre `nios2-terminal` sob demanda e mantém o processo entre consultas. Envia uma linha curta `0` e espera `E ENTRADAS` como confirmação de prontidão, usando o protocolo existente e permitindo reconexão mesmo que o `PRONTO` de inicialização tenha sido perdido. Cada inferência envia uma linha com os 14 inteiros; `R <inteiro>` retorna a previsão em centésimos de cm, dividida por 100 na API. Durante a inferência, `E <motivo>` indica rejeição. Pedidos são serializados em uma fila em memória por instância; não executar múltiplos clientes sobre a mesma JTAG UART. Desconexão, erro de envio ou rejeição retornam 503. Ausência de prontidão ou resposta retorna 504 e encerra a conexão para permitir nova tentativa.
+
+`NIOS2_TERMINAL_COMMAND` define o executável (padrão `nios2-terminal`); `FPGA_TIMEOUT_MS` define o limite de cada etapa de prontidão e resposta (padrão 10000 ms, sem incluir espera na fila). O timeout HTTP do painel é 30 segundos; fila longa ou aumento do limite pode fazer o painel desistir antes da API. A previsão não é persistida nem aciona os alarmes. Não há agregação diária das cotas nem fonte integrada de chuva medida para preencher as entradas do modelo.
+
+O backend deve executar no computador conectado ao USB-Blaster. No projeto Nios II, usar `fpga/main_serial.c` junto dos arquivos externos `rede_nn.h` e `inferencia.h` do modelo, com `N_IN` igual a 14. Compilar o `.elf`, programar o `.sof` e carregar o `.elf` na placa; repetir após desligá-la. Fechar outros clientes JTAG e disponibilizar o executável no PATH do processo do backend ou informar seu caminho completo. O repositório não contém os cabeçalhos do modelo nem o projeto Quartus/BSP e não permite gerar esses artefatos sozinho. Os pesos finais, o horizonte de previsão e o tempo de inferência dependem do modelo externo; a integração não comprova precisão nem validação física do servidor JTAG.
+
 ## Integração com o hardware
 
 O firmware em `hardware/arduino_pi5_ethernet/` usa Mega 2560, W5100, HC-SR04, DHT e RTC DS3231. Envia JSON por HTTP a cada cinco segundos na maquete, sem acesso direto ao banco. A calibração resistiva ainda está indefinida no fonte; esse nível é omitido enquanto indisponível.
@@ -88,5 +101,7 @@ Salvar no painel não instala firmware nem confirma atuação física. Durante d
 Em `backend/`, usar `npm ci` e `npm run start:dev`. Configurar `DATABASE_URL` no `.env`; o backend depende de MongoDB acessível. `HOST` e `PORT` têm padrões `127.0.0.1` e `3000`. Para o Arduino acessar, a escuta deve aceitar a interface da rede e o firmware deve apontar para o IP real do servidor.
 
 As variáveis `WEATHER_LATITUDE`, `WEATHER_LONGITUDE`, `WEATHER_LOCATION_NAME` e `WEATHER_TIMEZONE` configuram a previsão. O exemplo `.env.weather.example` usa Bagé/RS e `America/Sao_Paulo`; `.env.websocket.example` documenta as origens permitidas. Preservar credenciais no servidor e reiniciar após mudar o ambiente.
+
+`.env.example` contém os parâmetros de escuta HTTP, `CORS_ORIGIN` e comunicação com a FPGA. `CORS_ORIGIN` permite a origem HTTP configurada (padrão `http://localhost:3001`); as chamadas HTTP do painel v2 usam o servidor Next.js e `API_BASE_URL`, sem depender de CORS do navegador.
 
 O schema MongoDB usa `prisma generate` e `prisma db push`, sem migrations SQL ou reset de dados. `npm run api:export` exporta os DTOs para o snapshot OpenAPI do frontend sem iniciar o servidor ou conectar ao banco. Os scripts de verificação disponíveis estão em `package.json`; selecionar somente os necessários à alteração conforme o [AGENTS.md](../AGENTS.md).

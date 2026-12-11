@@ -6,8 +6,8 @@ O painel permite acompanhar o reservatório, consultar histórico e configurar o
 
 | Rota | Finalidade |
 | --- | --- |
-| `/` | Visão geral com percentual de altura, níveis dos sensores, umidade, últimas leituras e previsão diária de chuva. |
-| `/historico` | Tabela de leituras com filtro de período e paginação locais. |
+| `/` | Visão geral com percentual de altura, níveis dos sensores, umidade, últimas leituras, previsão diária de chuva e solicitação manual de previsão à FPGA. |
+| `/historico` | Tabela de leituras com filtro de período e paginação locais; previsão pela FPGA usando as últimas 14 cotas em um modal. |
 | `/alertas` | Configuração de dispositivo, calibração, ativação e limites; monitoramento real, eventos demonstrativos e formulário de e-mail simulado. |
 | `/testes` | Ambiente isolado para experimentar alarmes, confirmação, sirene e perda de dados com estado local, sem modificar a API ou a placa. |
 
@@ -26,6 +26,14 @@ O card principal usa o percentual e a validade do estado atual do backend. Sem c
 A previsão apresenta hoje e os seis dias seguintes, precipitação em milímetros, localidade, fonte e horário da consulta ao provedor no fuso configurado. Dias nulos ficam sem barra, sem sugerir chuva zero. A área meteorológica carrega separadamente com `Suspense`. Com a página visível, reconsulta a cada duas horas e ao retornar à aba; após erro, tenta novamente a cada minuto.
 
 A lista de eventos meteorológicos continua demonstrativa e separada dos alarmes reais de nível. O formulário de e-mail apenas valida e simula o cadastro; não envia mensagens nem persiste endereços.
+
+O cartão da FPGA na visão geral recebe manualmente 14 valores diários na ordem do modelo: cotas em cm, da mais antiga à mais recente, seguidas pelas chuvas em mm. Aceita espaço, vírgula, ponto e vírgula ou quebra de linha como separadores; decimais usam ponto. Uma Server Action compartilhada com o histórico consulta `POST /previsoes/fpga` com o cliente Orval e `API_BASE_URL`, sem expor uma URL HTTP adicional ao navegador. A chamada tem limite de 30 segundos e apresenta resultado em cm ou mensagem de erro. O formulário fica bloqueado durante a solicitação e no modo demonstração, que também é recusado no servidor. A previsão depende da placa conectada e programada e não modifica os alarmes. Protocolo e preparação estão na [spec do backend](../../backend/SPEC.md#previsão-pela-fpga).
+
+No histórico, o botão “Previsão pela FPGA” abre um modal com seleção de dispositivo. No modo API, a abertura reconsulta as leituras no servidor Next.js, sem cache, para montar a prévia das últimas 14 medições por recebimento, independentemente dos filtros e da paginação. A prévia mostra a mais recente primeiro, com ID da leitura, horário com segundos e posição na sequência. Cada medição representa um dia, sem agrupamento por data. A cota corresponde a `nivelUltrassonicoCm`; somente esse nível em cm é enviado em `{ entradas: number[] }`.
+
+Ao solicitar a previsão, uma Server Action consulta novamente a API e seleciona as 14 leituras mais recentes do dispositivo naquele momento, valida as cotas e envia o vetor da medição mais antiga à mais recente pela ação compartilhada da FPGA. A lista retornada com o resultado corresponde aos registros selecionados nessa tentativa, podendo incluir leituras recebidas após a prévia. Dispositivos diferentes não são misturados. Menos de 14 registros ou qualquer nível ausente/inválido bloqueia o envio, sem substituir valores por zero ou pular leituras. Falha na reconsulta apresenta erro e não envia uma lista antiga.
+
+O modal mostra carregamento, erro ou a previsão única em cm e preserva a lista da consulta ao exibir a resposta, mesmo com novas leituras no histórico. A seleção fica bloqueada durante a atualização inicial e a solicitação; o modal pode ser fechado. Reabrir reconsulta os dados e limpa o resultado anterior. No modo demonstração, a prévia usa os mocks da página e o envio fica desabilitado. Este mapeamento de 14 cotas é provisório: sua compatibilidade com o modelo externo ainda não foi verificada, e a resposta não representa uma série de 14 previsões futuras.
 
 ## Configuração e monitoramento dos alarmes
 

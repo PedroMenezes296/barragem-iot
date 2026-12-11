@@ -297,6 +297,47 @@
           "Meteorologia"
         ]
       }
+    },
+    "/previsoes/fpga": {
+      "post": {
+        "operationId": "PrevisoesController_prever",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreverFpgaDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrevisaoFpgaResponseDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Informe exatamente 14 números dentro da faixa serializável."
+          },
+          "503": {
+            "description": "Terminal JTAG indisponível ou entrada rejeitada pela FPGA."
+          },
+          "504": {
+            "description": "A FPGA não respondeu dentro do tempo limite."
+          }
+        },
+        "summary": "Executa a inferência na FPGA pela JTAG UART.",
+        "tags": [
+          "Previsoes"
+        ]
+      }
     }
   },
   "info": {
@@ -749,6 +790,36 @@
           "fusoHorario",
           "consultadoEm",
           "dias"
+        ]
+      },
+      "PreverFpgaDto": {
+        "type": "object",
+        "properties": {
+          "entradas": {
+            "minItems": 14,
+            "maxItems": 14,
+            "description": "14 valores diários na ordem do modelo: cotas em cm, da mais antiga à mais recente, seguidas pelas chuvas em mm. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          }
+        },
+        "required": [
+          "entradas"
+        ]
+      },
+      "PrevisaoFpgaResponseDto": {
+        "type": "object",
+        "properties": {
+          "previsaoCm": {
+            "type": "number",
+            "description": "Previsão do modelo em centímetros.",
+            "example": 35.2
+          }
+        },
+        "required": [
+          "previsaoCm"
         ]
       }
     }
