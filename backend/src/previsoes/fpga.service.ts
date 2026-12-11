@@ -1,10 +1,12 @@
 import {
   Injectable,
+  Logger,
   OnModuleDestroy,
   ServiceUnavailableException,
   GatewayTimeoutException,
 } from '@nestjs/common';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import { delimiter } from 'node:path';
 import {
   createInterface,
   type Interface as ReadlineInterface,
@@ -24,6 +26,7 @@ interface RespostaPendente {
 
 @Injectable()
 export class FpgaService implements OnModuleDestroy {
+  private readonly logger = new Logger(FpgaService.name);
   private processo?: ChildProcessWithoutNullStreams;
   private linhas?: ReadlineInterface;
   private pronto?: Promise<void>;
@@ -107,13 +110,25 @@ export class FpgaService implements OnModuleDestroy {
     if (this.processo && this.pronto) return this.pronto;
 
     const comando = process.env.NIOS2_TERMINAL_COMMAND ?? 'nios2-terminal';
+    const env = { ...process.env };
+    const extraPath = process.env.NIOS2_TERMINAL_EXTRA_PATH?.trim();
+    if (extraPath) {
+      const pathKey =
+        Object.keys(env).find((key) => key.toLowerCase() === 'path') ?? 'PATH';
+      env[pathKey] = [extraPath, env[pathKey]].filter(Boolean).join(delimiter);
+    }
     const processo = spawn(comando, [], {
       stdio: 'pipe',
       windowsHide: true,
+      env,
     });
     this.processo = processo;
     this.linhas = createInterface({ input: processo.stdout });
-    processo.stderr.resume();
+    let diagnostico = '';
+    processo.stderr.setEncoding('utf8');
+    processo.stderr.on('data', (texto: string) => {
+      diagnostico = (diagnostico + texto).slice(-4096);
+    });
 
     this.pronto = new Promise<void>((resolve, reject) => {
       let finalizado = false;
@@ -130,26 +145,35 @@ export class FpgaService implements OnModuleDestroy {
       }, tempoLimite());
 
       const limpar = () => clearTimeout(timer);
-      const falhar = (erro: Error) => {
+      const falhar = (erro: NodeJS.ErrnoException) => {
         if (this.processo !== processo) return;
+        let mensagem = `Falha no nios2-terminal: ${erro.message}`;
+        if (erro.code === 'ENOENT') {
+          mensagem =
+            'Executável nios2-terminal não encontrado. Configure NIOS2_TERMINAL_COMMAND com o caminho completo e reinicie o backend.';
+        } else if (/another application|is using it|clashes/i.test(diagnostico)) {
+          mensagem =
+            'A JTAG UART está em uso por outro aplicativo. Desconecte o Nios II Console do Eclipse ou outro nios2-terminal e tente novamente.';
+        } else if (
+          processo.exitCode === -1073741515 ||
+          processo.exitCode === 3221225781
+        ) {
+          mensagem =
+            'O nios2-terminal não carregou as DLLs necessárias. Configure NIOS2_TERMINAL_EXTRA_PATH com os diretórios do Quartus e do Cygwin e reinicie o backend.';
+        }
+        this.logger.error(
+          `${mensagem}${diagnostico.trim() ? `\n${diagnostico.trim()}` : ''}`,
+        );
         if (!finalizado) {
           finalizado = true;
           limpar();
-          reject(
-            new ServiceUnavailableException(
-              `Não foi possível abrir o nios2-terminal: ${erro.message}`,
-            ),
-          );
+          reject(new ServiceUnavailableException(mensagem));
         }
         const pendente = this.pendente;
         this.pendente = undefined;
         if (pendente) {
           clearTimeout(pendente.timer);
-          pendente.reject(
-            new ServiceUnavailableException(
-              'A conexão JTAG UART foi encerrada.',
-            ),
-          );
+          pendente.reject(new ServiceUnavailableException(mensagem));
         }
         processo.kill();
         this.limparConexao(processo);

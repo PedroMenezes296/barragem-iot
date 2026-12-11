@@ -19,6 +19,14 @@ export async function requestFpgaPrediction(
       signal: AbortSignal.timeout(30_000),
     });
     if (response.status !== 201) {
+      const errorData: unknown = response.data;
+      const apiMessage =
+        errorData !== null &&
+        typeof errorData === "object" &&
+        "message" in errorData &&
+        typeof errorData.message === "string"
+          ? errorData.message
+          : null;
       const messages = {
         400: "Informe exatamente 14 números válidos dentro da faixa aceita pela FPGA.",
         503: "A FPGA está indisponível. Verifique a placa e a conexão JTAG UART.",
@@ -27,6 +35,9 @@ export async function requestFpgaPrediction(
       return {
         ok: false,
         message:
+          (response.status === 503 || response.status === 504
+            ? apiMessage
+            : null) ??
           messages[response.status] ??
           "A API não conseguiu obter uma resposta da FPGA.",
       };
