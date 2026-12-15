@@ -27,7 +27,7 @@ import {
 import type { Reading } from "@/types/domain";
 import { formatValue } from "@/utils/formatters";
 import {
-  PREDICTION_READING_COUNT,
+  predictionReadingsError,
   selectPredictionReadings,
 } from "@/utils/history";
 
@@ -92,16 +92,7 @@ export default function HistoryPredictionDialog({
   }, [demo]);
 
   const selected = selectPredictionReadings(availableReadings, deviceId);
-  const selectionError =
-    selected.length < PREDICTION_READING_COUNT
-      ? `São necessárias ${PREDICTION_READING_COUNT} medições deste dispositivo. Disponíveis: ${selected.length}.`
-      : selected.some(
-            (reading) =>
-              reading.ultrasonicLevelCm === null ||
-              !Number.isFinite(reading.ultrasonicLevelCm),
-          )
-        ? "Há medições sem cota válida entre as últimas 14 leituras deste dispositivo. Não é possível enviar esta sequência."
-        : "";
+  const selectionError = predictionReadingsError(selected);
   const displayed = [...(submittedReadings ?? selected)].reverse();
 
   async function request() {
@@ -149,11 +140,16 @@ export default function HistoryPredictionDialog({
             id="history-prediction-description"
             color="text.secondary"
           >
-            Envie as cotas das últimas 14 medições do dispositivo, da mais antiga
-            à mais recente. Cada medição representa um dia nesta consulta,
-            independentemente do filtro e da página da tabela. O resultado é uma
-            previsão de nível em centímetros.
+            Envie os níveis das últimas 7 medições do dispositivo, da mais antiga
+            à mais recente, independentemente do filtro e da página da tabela.
+            Cada entrada mantém o horário real da medição; não representa um dia.
+            Use uma sequência contínua, com intervalos de aproximadamente 5 segundos.
           </Typography>
+          <Alert severity="warning">
+            O modelo original foi treinado com dados diários de rio. A estimativa
+            ainda precisa de treinamento e avaliação com dados da maquete para
+            representar um nível futuro em segundos.
+          </Alert>
           <Typography variant="body2" color="text.secondary">
             A prévia mostra as mais recentes primeiro. Antes do envio, as leituras
             são atualizadas e ordenadas da mais antiga à mais recente.
@@ -166,7 +162,7 @@ export default function HistoryPredictionDialog({
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
             <TextField
               label="Sequência de entrada"
-              value="14 dias · 14 medições"
+              value="7 medições · ordem cronológica"
               slotProps={{ input: { readOnly: true } }}
               fullWidth
             />
@@ -202,7 +198,7 @@ export default function HistoryPredictionDialog({
             )}
           {prediction !== null && (
             <Alert severity="success" role="status">
-              <Typography variant="body2">Resposta da FPGA</Typography>
+              <Typography variant="body2">Estimativa experimental da FPGA</Typography>
               <Typography variant="h5">
                 {formatValue(prediction, " cm")}
               </Typography>
@@ -214,7 +210,7 @@ export default function HistoryPredictionDialog({
           {error && <Alert severity="error">{error}</Alert>}
           {loading && (
             <Alert severity="info" role="status">
-              Atualizando as 14 leituras mais recentes e consultando a FPGA…
+              Atualizando as 7 leituras mais recentes e consultando a FPGA…
             </Alert>
           )}
           {displayed.length > 0 && !refreshing && !refreshError && !loading && (
@@ -230,7 +226,7 @@ export default function HistoryPredictionDialog({
                 >
                   <TableHead>
                     <TableRow>
-                      <TableCell>Dia da sequência</TableCell>
+                      <TableCell>Posição na sequência</TableCell>
                       <TableCell>Recebimento</TableCell>
                       <TableCell>ID leitura</TableCell>
                       <TableCell align="right">

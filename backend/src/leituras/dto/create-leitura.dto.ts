@@ -48,17 +48,19 @@ export class CreateLeituraDto {
   idLeitura!: string;
 
   // Horário registrado pelo RTC
+  @IsOptional()
   @IsISO8601({ strict: true })
   @Matches(/(Z|[+-]\d{2}:\d{2})$/)
-  @ApiProperty({
+  @ApiPropertyOptional({
     type: String,
     format: 'date-time',
     pattern: '(Z|[+-]\\d{2}:\\d{2})$',
     description:
-      'Data e hora da medição no RTC em ISO 8601 com fuso obrigatório.',
+      'Horário do RTC em ISO 8601 com fuso obrigatório quando informado. Se omitido ou null (RTC indisponível), o backend usa seu horário de recebimento em UTC.',
+    nullable: true,
     example: '2026-10-22T16:00:00-03:00',
   })
-  timestampRtc!: string;
+  timestampRtc?: string;
 
   // Distância medida pelo HC-SR04
   @IsOptional()
@@ -89,16 +91,32 @@ export class CreateLeituraDto {
   })
   nivelUltrassonicoCm?: number;
 
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1023)
+  @ApiPropertyOptional({
+    type: 'integer',
+    minimum: 0,
+    maximum: 1023,
+    nullable: true,
+    description:
+      'Leitura bruta do ADC de 10 bits em A0, sem unidade de comprimento. Independe da calibração; omitir quando indisponível.',
+    example: 731,
+  })
+  resistivoRaw?: number;
+
   // Nível calculado pelo sensor resistivo
   @IsOptional()
   @IsNumber()
   @Min(0)
   @ApiPropertyOptional({
+    deprecated: true,
     type: Number,
     minimum: 0,
     nullable: true,
     description:
-      'Nível da água em cm dentro da faixa calibrada do sensor resistivo. Omitir sem calibração; o validador atual também aceita null.',
+      'Legado: aceito mas ignorado. O backend calcula o nível resistivo desde o fundo com resistivoRaw e a calibração salva pelo painel.',
     example: 3.2,
   })
   nivelResistivoCm?: number;

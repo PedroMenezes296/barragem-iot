@@ -13,6 +13,7 @@ import MetricCard from "./MetricCard";
 import FpgaPredictionCard from "./FpgaPredictionCard";
 import type { ReadingData, Device } from "@/types/domain";
 import { formatDateTime, formatValue } from "@/utils/formatters";
+import { resistiveStatusLabel } from "@/utils/resistive-status";
 interface Props extends ReadingData {
   devices: Device[];
   reservoirDemoPct: number;
@@ -107,6 +108,24 @@ export default function OverviewDashboard({
               icon={<SensorsRounded />}
             />
           </Box>
+          <MetricCard
+            label="Nível resistivo"
+            value={formatValue(latest?.resistiveLevelCm ?? null, " cm")}
+            detail={
+              mock ? (
+                "Nível demonstrativo"
+              ) : latest ? (
+                <>
+                  {resistiveStatusLabel(latest.resistiveState)}
+                  {latest.resistivePercentagePct != null &&
+                    ` · ${formatValue(latest.resistivePercentagePct, "% da altura da barragem")}`}
+                </>
+              ) : (
+                "Sem leituras"
+              )
+            }
+            icon={<WaterDropOutlined />}
+          />
           <MetricCard
             label="Última leitura"
             value={latest ? formatDateTime(latest.timestamp) : "\u2014"}

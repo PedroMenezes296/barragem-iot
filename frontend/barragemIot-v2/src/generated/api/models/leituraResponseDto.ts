@@ -7,6 +7,7 @@
  */
 import type { AlarmConfigDto } from './alarmConfigDto';
 import type { LeituraResponseDtoEstadoNaLeitura } from './leituraResponseDtoEstadoNaLeitura';
+import type { LeituraResponseDtoEstadoResistivo } from './leituraResponseDtoEstadoResistivo';
 
 export interface LeituraResponseDto {
   /** ObjectId do MongoDB exposto pelo Prisma como id. */
@@ -17,7 +18,7 @@ export interface LeituraResponseDto {
   idDispositivo: string;
   /** Identificador da medição. */
   idLeitura: string;
-  /** Horário da medição armazenado como texto ISO 8601 com fuso. */
+  /** Horário do RTC em ISO 8601 com fuso; na ausência do RTC, horário de recebimento do backend em UTC. */
   timestampRtc: string;
   /**
      * Distância sensor–água em cm; null quando ausente.
@@ -30,10 +31,27 @@ export interface LeituraResponseDto {
      */
   nivelUltrassonicoCm: number | null;
   /**
-     * Nível resistivo em cm; null quando ausente.
+     * Leitura bruta de A0, sem conversão em cm; null quando ausente.
+     * @minimum 0
+     * @maximum 1023
+     * @nullable
+     */
+  resistivoRaw: number | null;
+  /**
+     * Altura resistiva desde o fundo em cm, calculada no backend dentro da faixa sensível. Null sem calibração ou nos limites seco/coberto. Registros anteriores preservam o significado original.
      * @nullable
      */
   nivelResistivoCm: number | null;
+  /**
+     * Percentual resistivo da altura de cheio da barragem; null fora da faixa ou em registros antigos.
+     * @nullable
+     */
+  percentualResistivoPct: number | null;
+  /**
+     * Estado da faixa resistiva; null em registros anteriores ao cálculo no backend.
+     * @nullable
+     */
+  estadoResistivo: LeituraResponseDtoEstadoResistivo;
   /**
      * Umidade relativa em porcentagem; null quando ausente.
      * @nullable

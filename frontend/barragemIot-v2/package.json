@@ -14,7 +14,8 @@
     "test:data": "node --import ./scripts/register-paths.mjs scripts/check-api.mjs",
     "test:api": "node --import ./scripts/register-paths.mjs scripts/check-api.mjs --live",
     "test:pages": "node scripts/check-pages.mjs",
-    "test:alarms": "node --import ./scripts/register-paths.mjs scripts/check-alarms.mjs"
+    "test:alarms": "node --import ./scripts/register-paths.mjs scripts/check-alarms.mjs",
+    "test:resistive": "node --import ./scripts/register-paths.mjs scripts/check-resistive-calibration.mjs"
   },
   "dependencies": {
     "@emotion/cache": "^11.14.0",

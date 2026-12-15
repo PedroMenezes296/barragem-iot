@@ -1,2 +1,5 @@
 /TesteRequisições
 /.validation/
+/nn_nios/treinamento/dados/
+/nn_nios/treinamento/resultados/
+/nn_nios/treinamento/__pycache__/

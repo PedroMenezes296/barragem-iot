@@ -16,7 +16,11 @@ export function toReading(dto: LeituraResponseDto): Reading {
     rtcTimestamp: dto.timestampRtc,
     distanceCm: dto.distanciaCm,
     ultrasonicLevelCm: dto.nivelUltrassonicoCm,
-    resistiveLevelCm: dto.nivelResistivoCm,
+    // Leituras antigas podem conter imersão local, sem a referência ao fundo.
+    resistiveLevelCm:
+      dto.estadoResistivo === "na_faixa" ? dto.nivelResistivoCm : null,
+    resistiveState: dto.estadoResistivo ?? null,
+    resistivePercentagePct: dto.percentualResistivoPct ?? null,
     humidityPct: dto.umidadePct,
     levelPercentagePct: dto.percentualNivelPct ?? null,
     stateAtReading: dto.estadoNaLeitura ?? null,

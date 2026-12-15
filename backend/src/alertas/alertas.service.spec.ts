@@ -155,6 +155,78 @@ describe('Alarm limits', () => {
     }
   });
 
+  it('persiste calibração resistiva, preserva omissão e remove explicitamente ou ao trocar de dispositivo', async () => {
+    const service = makeService();
+    const calibrated = {
+      ...input,
+      distanciaFundoCm: 15.7,
+      alturaCheioCm: 10,
+      resistivoTopoFundoCm: 9.6,
+      resistivoRawSeco: 100,
+      resistivoRawCoberto: 700,
+    };
+    await service.update(calibrated);
+    const restarted = makeService();
+    await restarted.onModuleInit();
+    expect(restarted.getConfig()).toMatchObject(calibrated);
+    expect(await restarted.update({ ...input, ativo: false })).toMatchObject({
+      resistivoTopoFundoCm: 9.6,
+      resistivoRawSeco: 100,
+      resistivoRawCoberto: 700,
+    });
+    expect(
+      await restarted.update({
+        ...input,
+        resistivoTopoFundoCm: null,
+        resistivoRawSeco: null,
+        resistivoRawCoberto: null,
+      }),
+    ).toMatchObject({
+      resistivoTopoFundoCm: null,
+      resistivoRawSeco: null,
+      resistivoRawCoberto: null,
+    });
+    await restarted.update(calibrated);
+    expect(
+      await restarted.update({ ...input, idDispositivo: 'other' }),
+    ).toMatchObject({
+      resistivoTopoFundoCm: null,
+      resistivoRawSeco: null,
+      resistivoRawCoberto: null,
+    });
+    const largest = await service.update({
+      ...calibrated,
+      idDispositivo: 'a'.repeat(80),
+      resistivoRawSeco: 1023,
+      resistivoRawCoberto: 0,
+    });
+    expect(Buffer.byteLength(JSON.stringify(largest), 'utf8')).toBeLessThan(
+      640,
+    );
+  });
+
+  it.each([
+    { resistivoTopoFundoCm: 9.6 },
+    {
+      resistivoTopoFundoCm: 9.6,
+      resistivoRawSeco: 100,
+      resistivoRawCoberto: 100,
+    },
+    {
+      resistivoTopoFundoCm: 3.99,
+      resistivoRawSeco: 0,
+      resistivoRawCoberto: 1023,
+    },
+    { resistivoTopoFundoCm: null },
+    {
+      resistivoTopoFundoCm: 9.6,
+      resistivoRawSeco: 0.5,
+      resistivoRawCoberto: 1023,
+    },
+  ])('rejeita calibração parcial ou inválida: %o', (resistive) => {
+    expect(() => validateLimits({ ...input, ...resistive })).toThrow();
+  });
+
   it('uses the configured device, receipt freshness and never replaces null by zero', async () => {
     const service = makeService();
     await service.update(input);

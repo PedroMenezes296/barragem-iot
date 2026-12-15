@@ -18,6 +18,7 @@ export * from './forecastDayDto';
 export * from './forecastResponseDto';
 export * from './leituraResponseDto';
 export * from './leituraResponseDtoEstadoNaLeitura';
+export * from './leituraResponseDtoEstadoResistivo';
 export * from './leiturasControllerCreate400';
 export * from './leiturasControllerCreate500';
 export * from './leiturasControllerFindAll500';

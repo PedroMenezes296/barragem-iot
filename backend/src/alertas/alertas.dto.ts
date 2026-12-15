@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsBoolean,
+  IsInt,
   IsNumber,
   IsOptional,
   IsString,
@@ -90,9 +91,56 @@ export class UpdateAlarmConfigDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0.01)
   alturaCheioCm!: number;
+
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    minimum: 4,
+    description:
+      'Altura do topo das trilhas resistivas até o fundo. Faixa sensível fixa de 4 cm. Enviar os três campos resistivos juntos, ou todos null para remover; omitir preserva a calibração do mesmo dispositivo.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(4)
+  resistivoTopoFundoCm?: number | null;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: 1023,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1023)
+  resistivoRawSeco?: number | null;
+
+  @ApiPropertyOptional({
+    type: 'integer',
+    nullable: true,
+    minimum: 0,
+    maximum: 1023,
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1023)
+  resistivoRawCoberto?: number | null;
 }
 
 export class AlarmConfigDto {
+  @ApiPropertyOptional({
+    type: Number,
+    nullable: true,
+    description:
+      'Altura do topo das trilhas até o fundo; início da faixa = topo - 4 cm.',
+  })
+  resistivoTopoFundoCm?: number | null;
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  resistivoRawSeco?: number | null;
+  @ApiPropertyOptional({ type: 'integer', nullable: true })
+  resistivoRawCoberto?: number | null;
   @ApiProperty({
     enum: [1, 2],
     description:

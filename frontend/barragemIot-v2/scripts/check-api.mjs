@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import nextEnv from "@next/env";
 import { toReading, sortReadings } from "../src/services/reading-adapter.ts";
-import { filterReadings, clampPage } from "../src/utils/history.ts";
+import {
+  filterReadings,
+  clampPage,
+  selectPredictionReadings,
+  predictionReadingsError,
+} from "../src/utils/history.ts";
 import { leiturasControllerFindAll } from "../src/generated/api/leituras/leituras.ts";
 import { appControllerGetHello } from "../src/generated/api/aplicação/aplicação.ts";
 import { toForecast } from "../src/services/forecast-adapter.ts";
@@ -88,6 +93,34 @@ assert.equal(filterReadings(sorted, "7").length, 2);
 assert.equal(filterReadings([], "1").length, 0);
 assert.equal(clampPage(5, 0, 10), 0);
 assert.equal(clampPage(5, 12, 10), 1);
+
+const sequence = Array.from({ length: 14 }, (_, index) => ({
+  ...persistedReading,
+  id: `prediction-${index}`,
+  timestamp: new Date(Date.UTC(2026, 11, 15) + index * 5_000).toISOString(),
+}));
+const predictionInputs = selectPredictionReadings([
+  ...sequence.toReversed(),
+  { ...sequence[13], id: "other-device", deviceId: "other" },
+], persistedReading.deviceId);
+assert.deepEqual(predictionInputs.map((reading) => reading.id),
+  sequence.slice(-7).map((reading) => reading.id));
+assert.equal(predictionReadingsError(predictionInputs), "");
+assert.notEqual(predictionReadingsError(predictionInputs.slice(1)), "");
+assert.notEqual(predictionReadingsError(predictionInputs.map((row, index) => ({
+  ...row,
+  timestamp: new Date(Date.parse(predictionInputs[0].timestamp) + index * 6_000).toISOString(),
+}))), "");
+for (const override of [
+  { ultrasonicLevelCm: null },
+  { ultrasonicLevelCm: -1 },
+  { timestamp: sequence[0].timestamp },
+  { timestamp: "invalid" },
+  { calculationConfig: { ...persistedReading.calculationConfig, distanciaFundoCm: 10 } },
+]) {
+  const invalid = predictionInputs.map((row, index) => index === 3 ? { ...row, ...override } : row);
+  assert.notEqual(predictionReadingsError(invalid), "");
+}
 
 const weatherDto = {
   fonte: "Open-Meteo",

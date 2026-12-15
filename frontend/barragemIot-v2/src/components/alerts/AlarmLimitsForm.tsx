@@ -13,6 +13,8 @@ import {
 } from "@mui/material";
 import DashboardCard from "@/components/ui/DashboardCard";
 import { convertLegacyLimits } from "@/utils/alarm-form";
+import ResistiveCalibrationFields from "./ResistiveCalibrationFields";
+import type { ResistiveCalibrationDraft } from "@/utils/resistive-calibration";
 
 export interface AlarmLimitsDraft {
   deviceId: string;
@@ -22,6 +24,7 @@ export interface AlarmLimitsDraft {
   attention: string;
   flood: string;
   enabled: boolean;
+  resistive?: ResistiveCalibrationDraft;
 }
 
 interface Props {
@@ -39,6 +42,7 @@ export default function AlarmLimitsForm({
 }: Props) {
   const [draft, setDraft] = useState(initialValues);
   const [saving, setSaving] = useState(false);
+  const [capturing, setCapturing] = useState(false);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const reference = Number(draft.reference.trim().replace(",", "."));
@@ -49,6 +53,7 @@ export default function AlarmLimitsForm({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (capturing) return;
     setSaving(true);
     setError("");
     setSaved(false);
@@ -81,7 +86,7 @@ export default function AlarmLimitsForm({
         <Stack spacing={2.5}>
           <Box>
             <Typography variant="h6" component="h2">
-              Limites dos alarmes
+              Sensores e limites dos alarmes
             </Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
               Calibre a altura de 100% e configure os alarmes por porcentagem da
@@ -105,20 +110,29 @@ export default function AlarmLimitsForm({
               setDraft((current) => ({
                 ...current,
                 deviceId: event.target.value,
+                resistive: current.resistive
+                  ? {
+                      ...current.resistive,
+                      dry: null,
+                      wet: null,
+                      dryCapture: undefined,
+                      wetCapture: undefined,
+                    }
+                  : undefined,
               }));
               setSaved(false);
             }}
             required
-            disabled={disabled || saving}
+            disabled={disabled || saving || capturing}
             helperText="Os limites se aplicam apenas a este dispositivo."
           />
           <TextField
-            label="Distância do sensor ao fundo — reservatório vazio (cm)"
+            label="Distância do ultrassônico ao fundo — reservatório vazio (cm)"
             value={draft.reference}
             onChange={(event) => change("reference", event.target.value)}
             slotProps={{ htmlInput: { inputMode: "decimal" } }}
             required
-            disabled={disabled || saving}
+            disabled={disabled || saving || capturing}
             helperText="Referência aplicada somente após salvar. Alterações valem para novas leituras."
           />
           <TextField
@@ -127,13 +141,26 @@ export default function AlarmLimitsForm({
             onChange={(event) => change("full", event.target.value)}
             slotProps={{ htmlInput: { inputMode: "decimal" } }}
             required
-            disabled={disabled || saving}
-            helperText="Altura medida desde o fundo quando o reservatório está cheio. Independente do limite de inundação."
+            disabled={disabled || saving || capturing}
+            helperText="Altura medida desde o fundo quando a barragem está cheia. Referência comum aos dois sensores, independente do limite de inundação."
           />
+          {draft.resistive && (
+            <ResistiveCalibrationFields
+              value={draft.resistive}
+              deviceId={draft.deviceId}
+              disabled={disabled || saving}
+              onBusyChange={setCapturing}
+              onChange={(resistive) => {
+                setDraft((current) => ({ ...current, resistive }));
+                setSaved(false);
+                setError("");
+              }}
+            />
+          )}
           {legacy && (
             <Button
               variant="outlined"
-              disabled={disabled || saving}
+              disabled={disabled || saving || capturing}
               onClick={() => {
                 try {
                   const converted = convertLegacyLimits(draft.full, legacy);
@@ -168,7 +195,7 @@ export default function AlarmLimitsForm({
               onChange={(event) => change("dry", event.target.value)}
               slotProps={{ htmlInput: { inputMode: "decimal" } }}
               required
-              disabled={disabled || saving}
+              disabled={disabled || saving || capturing}
               helperText="De 0% até este limite, inclusive."
             />
             <TextField
@@ -177,7 +204,7 @@ export default function AlarmLimitsForm({
               onChange={(event) => change("attention", event.target.value)}
               slotProps={{ htmlInput: { inputMode: "decimal" } }}
               required
-              disabled={disabled || saving}
+              disabled={disabled || saving || capturing}
               helperText="Deste limite até abaixo da inundação."
             />
             <TextField
@@ -186,7 +213,7 @@ export default function AlarmLimitsForm({
               onChange={(event) => change("flood", event.target.value)}
               slotProps={{ htmlInput: { inputMode: "decimal" } }}
               required
-              disabled={disabled || saving}
+              disabled={disabled || saving || capturing}
               helperText="Deste limite para cima, inclusive acima de 100%."
             />
           </Box>
@@ -216,7 +243,7 @@ export default function AlarmLimitsForm({
                     }));
                     setSaved(false);
                   }}
-                  disabled={disabled || saving}
+                  disabled={disabled || saving || capturing}
                 />
               }
               label="Ativar alarmes por nível"
@@ -224,13 +251,13 @@ export default function AlarmLimitsForm({
             <Button
               variant="contained"
               type="submit"
-              disabled={disabled || saving}
+              disabled={disabled || saving || capturing}
             >
-              {saving ? "Salvando…" : "Salvar limites"}
+              {saving ? "Salvando…" : "Salvar configuração"}
             </Button>
           </Stack>
           {error && <Alert severity="error">{error}</Alert>}
-          {saved && <Alert severity="success">Limites salvos.</Alert>}
+          {saved && <Alert severity="success">Configuração salva.</Alert>}
         </Stack>
       </Box>
     </DashboardCard>

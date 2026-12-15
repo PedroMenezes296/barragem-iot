@@ -8,6 +8,15 @@
 import type { AlarmConfigDtoVersao } from './alarmConfigDtoVersao';
 
 export interface AlarmConfigDto {
+  /**
+     * Altura do topo das trilhas até o fundo; início da faixa = topo - 4 cm.
+     * @nullable
+     */
+  resistivoTopoFundoCm?: number | null;
+  /** @nullable */
+  resistivoRawSeco?: number | null;
+  /** @nullable */
+  resistivoRawCoberto?: number | null;
   /** 1: configuração legada em cm, pendente de calibração; 2: limites percentuais. */
   versao: AlarmConfigDtoVersao;
   /** @nullable */

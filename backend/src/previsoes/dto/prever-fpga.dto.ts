@@ -11,14 +11,14 @@ import {
 export class PreverFpgaDto {
   @ApiProperty({
     type: [Number],
-    minItems: 14,
-    maxItems: 14,
+    minItems: 7,
+    maxItems: 7,
     description:
-      '14 valores diários na ordem do modelo: cotas em cm, da mais antiga à mais recente, seguidas pelas chuvas em mm. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.',
+      '7 níveis da água em cm, da medição mais antiga à mais recente, sem chuva. O intervalo e o horizonte dependem do modelo instalado. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.',
   })
   @IsArray()
-  @ArrayMinSize(14)
-  @ArrayMaxSize(14)
+  @ArrayMinSize(7)
+  @ArrayMaxSize(7)
   @IsNumber({}, { each: true })
   @Min(-21474836.48, { each: true })
   @Max(21474836.47, { each: true })
@@ -27,7 +27,7 @@ export class PreverFpgaDto {
 
 export class PrevisaoFpgaResponseDto {
   @ApiProperty({
-    description: 'Previsão do modelo em centímetros.',
+    description: 'Saída do modelo, apresentada em centímetros pelo contrato da maquete. O modelo original de rio ainda não foi validado nessa unidade e escala.',
     example: 35.2,
   })
   previsaoCm!: number;

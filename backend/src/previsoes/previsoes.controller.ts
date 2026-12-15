@@ -22,7 +22,7 @@ export class PrevisoesController {
   @ApiOperation({ summary: 'Executa a inferência na FPGA pela JTAG UART.' })
   @ApiCreatedResponse({ type: PrevisaoFpgaResponseDto })
   @ApiBadRequestResponse({
-    description: 'Informe exatamente 14 números dentro da faixa serializável.',
+    description: 'Informe exatamente 7 números dentro da faixa serializável.',
   })
   @ApiServiceUnavailableResponse({
     description: 'Terminal JTAG indisponível ou entrada rejeitada pela FPGA.',

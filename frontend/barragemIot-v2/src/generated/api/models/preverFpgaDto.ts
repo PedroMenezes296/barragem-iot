@@ -8,9 +8,9 @@
 
 export interface PreverFpgaDto {
   /**
-     * 14 valores diários na ordem do modelo: cotas em cm, da mais antiga à mais recente, seguidas pelas chuvas em mm. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.
-     * @minItems 14
-     * @maxItems 14
+     * 7 níveis da água em cm, da medição mais antiga à mais recente, sem chuva. O intervalo e o horizonte dependem do modelo instalado. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.
+     * @minItems 7
+     * @maxItems 7
      */
   entradas: number[];
 }

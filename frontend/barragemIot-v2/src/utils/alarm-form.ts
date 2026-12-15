@@ -38,7 +38,7 @@ export function parseAlarmDraft(draft: AlarmLimitsDraft): UpdateAlarmConfigDto {
     );
   if (!/^[a-zA-Z0-9_-]{1,80}$/.test(draft.deviceId.trim()))
     throw new Error("Informe um identificador de dispositivo válido.");
-  return {
+  const config: UpdateAlarmConfigDto = {
     idDispositivo: draft.deviceId.trim(),
     ativo: draft.enabled,
     distanciaFundoCm,
@@ -46,6 +46,46 @@ export function parseAlarmDraft(draft: AlarmLimitsDraft): UpdateAlarmConfigDto {
     secaPct,
     atencaoPct,
     inundacaoPct,
+  };
+  const resistive = draft.resistive;
+  if (!resistive) return config;
+  if (!resistive.enabled)
+    return {
+      ...config,
+      resistivoTopoFundoCm: null,
+      resistivoRawSeco: null,
+      resistivoRawCoberto: null,
+    };
+  const text = resistive.top.trim();
+  const top = Number(text.replace(",", "."));
+  if (
+    !/^(?:\d+(?:[.,]\d{0,2})?|[.,]\d{1,2})$/.test(text) ||
+    !Number.isFinite(top) ||
+    top < 4
+  )
+    throw new Error(
+      "O topo das trilhas resistivas deve estar a pelo menos 4 cm do fundo, com até duas casas decimais.",
+    );
+  const { dry, wet } = resistive;
+  if (
+    dry == null ||
+    wet == null ||
+    !Number.isInteger(dry) ||
+    !Number.isInteger(wet) ||
+    dry < 0 ||
+    dry > 1023 ||
+    wet < 0 ||
+    wet > 1023 ||
+    dry === wet
+  )
+    throw new Error(
+      "Capture duas leituras resistivas distintas: sensor seco e com os 4 cm de trilhas cobertos.",
+    );
+  return {
+    ...config,
+    resistivoTopoFundoCm: top,
+    resistivoRawSeco: dry,
+    resistivoRawCoberto: wet,
   };
 }
 

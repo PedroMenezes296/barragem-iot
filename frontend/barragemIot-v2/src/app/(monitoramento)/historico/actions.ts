@@ -3,7 +3,7 @@
 import { requestFpgaPrediction } from "@/app/(monitoramento)/actions";
 import { getReadingData } from "@/services/readings.service";
 import {
-  PREDICTION_READING_COUNT,
+  predictionReadingsError,
   selectPredictionReadings,
 } from "@/utils/history";
 import type { Reading } from "@/types/domain";
@@ -27,27 +27,16 @@ export async function requestHistoryFpgaPrediction(
   }
 
   const readings = selectPredictionReadings(data.readings, deviceId);
-  if (readings.length !== PREDICTION_READING_COUNT) {
+  const selectionError = predictionReadingsError(readings);
+  if (selectionError) {
     return {
       ok: false,
-      message: `São necessárias ${PREDICTION_READING_COUNT} medições deste dispositivo. Disponíveis: ${readings.length}.`,
+      message: selectionError,
       readings,
     };
   }
 
-  const entradas = readings.map((reading) => reading.ultrasonicLevelCm);
-  if (
-    !entradas.every(
-      (value): value is number => value !== null && Number.isFinite(value),
-    )
-  ) {
-    return {
-      ok: false,
-      message:
-        "Há medições sem cota válida entre as últimas 14 leituras deste dispositivo. Não é possível enviar esta sequência.",
-      readings,
-    };
-  }
+  const entradas = readings.map((reading) => reading.ultrasonicLevelCm!);
 
   return { ...(await requestFpgaPrediction({ entradas })), readings };
 }

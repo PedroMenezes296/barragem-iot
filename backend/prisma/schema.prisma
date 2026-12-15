@@ -17,7 +17,10 @@ model Leitura {
 
   distanciaCm         Float?
   nivelUltrassonicoCm Float?
+  resistivoRaw        Int?
   nivelResistivoCm    Float?
+  percentualResistivoPct Float?
+  estadoResistivo EstadoResistivoValor?
   umidadePct          Float?
   percentualNivelPct  Float?
   estadoNaLeitura     EstadoAlarmeValor?
@@ -41,8 +44,19 @@ enum EstadoAlarmeValor {
   inundacao
 }
 
+enum EstadoResistivoValor {
+  sem_calibracao
+  sem_dados
+  seco
+  faixa_coberta
+  na_faixa
+}
+
 // Cópia dos valores públicos usados no cálculo, sem referência mutável.
 type ConfiguracaoAlarmeSnapshot {
+  resistivoTopoFundoCm Float?
+  resistivoRawSeco Int?
+  resistivoRawCoberto Int?
   versao                    Int
   idDispositivo             String
   ativo                     Boolean

@@ -1,5 +1,9 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  RESISTIVE_STATES,
+  type ResistiveState,
+} from '../../alertas/resistive-level.js';
+import {
   AlarmConfigDto,
   ALARM_STATES,
   type AlarmState,
@@ -37,7 +41,7 @@ export class LeituraResponseDto {
 
   @ApiProperty({
     type: String,
-    description: 'Horário da medição armazenado como texto ISO 8601 com fuso.',
+    description: 'Horário do RTC em ISO 8601 com fuso; na ausência do RTC, horário de recebimento do backend em UTC.',
     example: '2026-10-22T16:00:00-03:00',
   })
   timestampRtc!: string;
@@ -60,12 +64,40 @@ export class LeituraResponseDto {
   nivelUltrassonicoCm!: number | null;
 
   @ApiProperty({
+    type: 'integer',
+    minimum: 0,
+    maximum: 1023,
+    nullable: true,
+    description:
+      'Leitura bruta de A0, sem conversão em cm; null quando ausente.',
+    example: 731,
+  })
+  resistivoRaw!: number | null;
+
+  @ApiProperty({
     type: Number,
     nullable: true,
-    description: 'Nível resistivo em cm; null quando ausente.',
+    description:
+      'Altura resistiva desde o fundo em cm, calculada no backend dentro da faixa sensível. Null sem calibração ou nos limites seco/coberto. Registros anteriores preservam o significado original.',
     example: 3.2,
   })
   nivelResistivoCm!: number | null;
+
+  @ApiProperty({
+    type: Number,
+    nullable: true,
+    description:
+      'Percentual resistivo da altura de cheio da barragem; null fora da faixa ou em registros antigos.',
+  })
+  percentualResistivoPct!: number | null;
+
+  @ApiProperty({
+    enum: [...RESISTIVE_STATES],
+    nullable: true,
+    description:
+      'Estado da faixa resistiva; null em registros anteriores ao cálculo no backend.',
+  })
+  estadoResistivo!: ResistiveState | null;
 
   @ApiProperty({
     type: Number,

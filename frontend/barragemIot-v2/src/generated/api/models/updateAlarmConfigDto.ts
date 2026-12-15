@@ -38,4 +38,22 @@ export interface UpdateAlarmConfigDto {
      * @exclusiveMinimum 0
      */
   alturaCheioCm: number;
+  /**
+     * Altura do topo das trilhas resistivas até o fundo. Faixa sensível fixa de 4 cm. Enviar os três campos resistivos juntos, ou todos null para remover; omitir preserva a calibração do mesmo dispositivo.
+     * @minimum 4
+     * @nullable
+     */
+  resistivoTopoFundoCm?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 1023
+     * @nullable
+     */
+  resistivoRawSeco?: number | null;
+  /**
+     * @minimum 0
+     * @maximum 1023
+     * @nullable
+     */
+  resistivoRawCoberto?: number | null;
 }

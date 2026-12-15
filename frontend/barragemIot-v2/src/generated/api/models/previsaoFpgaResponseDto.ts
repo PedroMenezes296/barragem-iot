@@ -7,6 +7,6 @@
  */
 
 export interface PrevisaoFpgaResponseDto {
-  /** Previsão do modelo em centímetros. */
+  /** Saída do modelo, apresentada em centímetros pelo contrato da maquete. O modelo original de rio ainda não foi validado nessa unidade e escala. */
   previsaoCm: number;
 }

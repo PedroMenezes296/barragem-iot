@@ -27,7 +27,7 @@ export default function AlarmConfiguration() {
         key={config?.atualizadoEm ?? "unconfigured"}
         initialValues={{
           deviceId: config?.idDispositivo ?? "arduino-mega-01",
-          reference: config?.distanciaFundoCm?.toString() ?? "5,75",
+          reference: config?.distanciaFundoCm?.toString() ?? "15,70",
           full: config?.alturaCheioCm?.toString() ?? "",
           dry: config?.versao === 1 ? "" : (config?.secaPct ?? 20).toString(),
           attention:
@@ -35,6 +35,12 @@ export default function AlarmConfiguration() {
           flood:
             config?.versao === 1 ? "" : (config?.inundacaoPct ?? 95).toString(),
           enabled: config?.ativo ?? false,
+          resistive: {
+            enabled: config?.resistivoTopoFundoCm != null,
+            top: config?.resistivoTopoFundoCm?.toString() ?? "9,60",
+            dry: config?.resistivoRawSeco ?? null,
+            wet: config?.resistivoRawCoberto ?? null,
+          },
         }}
         disabled={unavailable}
         legacy={
