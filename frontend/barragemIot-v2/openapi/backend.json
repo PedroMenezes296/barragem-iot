@@ -377,7 +377,8 @@
             "type": "string",
             "format": "date-time",
             "pattern": "(Z|[+-]\\d{2}:\\d{2})$",
-            "description": "Data e hora da medição no RTC em ISO 8601 com fuso obrigatório.",
+            "description": "Horário do RTC em ISO 8601 com fuso obrigatório quando informado. Se omitido ou null (RTC indisponível), o backend usa seu horário de recebimento em UTC.",
+            "nullable": true,
             "example": "2026-10-22T16:00:00-03:00"
           },
           "distanciaCm": {
@@ -395,11 +396,20 @@
             "description": "Legado: aceito temporariamente para compatibilidade, mas ignorado. O backend calcula o nível exclusivamente pela distância e referência configurada.",
             "example": 14.3
           },
+          "resistivoRaw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023,
+            "nullable": true,
+            "description": "Leitura bruta do ADC de 10 bits em A0, sem unidade de comprimento. Independe da calibração; omitir quando indisponível.",
+            "example": 731
+          },
           "nivelResistivoCm": {
             "type": "number",
+            "deprecated": true,
             "minimum": 0,
             "nullable": true,
-            "description": "Nível da água em cm dentro da faixa calibrada do sensor resistivo. Omitir sem calibração; o validador atual também aceita null.",
+            "description": "Legado: aceito mas ignorado. O backend calcula o nível resistivo desde o fundo com resistivoRaw e a calibração salva pelo painel.",
             "example": 3.2
           },
           "umidadePct": {
@@ -414,13 +424,25 @@
         "required": [
           "versao",
           "idDispositivo",
-          "idLeitura",
-          "timestampRtc"
+          "idLeitura"
         ]
       },
       "AlarmConfigDto": {
         "type": "object",
         "properties": {
+          "resistivoTopoFundoCm": {
+            "type": "number",
+            "nullable": true,
+            "description": "Altura do topo das trilhas até o fundo; início da faixa = topo - 4 cm."
+          },
+          "resistivoRawSeco": {
+            "type": "integer",
+            "nullable": true
+          },
+          "resistivoRawCoberto": {
+            "type": "integer",
+            "nullable": true
+          },
           "versao": {
             "type": "number",
             "enum": [
@@ -526,7 +548,7 @@
           },
           "timestampRtc": {
             "type": "string",
-            "description": "Horário da medição armazenado como texto ISO 8601 com fuso.",
+            "description": "Horário do RTC em ISO 8601 com fuso; na ausência do RTC, horário de recebimento do backend em UTC.",
             "example": "2026-10-22T16:00:00-03:00"
           },
           "distanciaCm": {
@@ -541,11 +563,36 @@
             "description": "Nível em cm calculado pelo backend (distanciaFundoCm - distanciaCm); null sem referência válida para o dispositivo ou distância mensurável. Zero é válido.",
             "example": 14.3
           },
+          "resistivoRaw": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1023,
+            "nullable": true,
+            "description": "Leitura bruta de A0, sem conversão em cm; null quando ausente.",
+            "example": 731
+          },
           "nivelResistivoCm": {
             "type": "number",
             "nullable": true,
-            "description": "Nível resistivo em cm; null quando ausente.",
+            "description": "Altura resistiva desde o fundo em cm, calculada no backend dentro da faixa sensível. Null sem calibração ou nos limites seco/coberto. Registros anteriores preservam o significado original.",
             "example": 3.2
+          },
+          "percentualResistivoPct": {
+            "type": "number",
+            "nullable": true,
+            "description": "Percentual resistivo da altura de cheio da barragem; null fora da faixa ou em registros antigos."
+          },
+          "estadoResistivo": {
+            "type": "string",
+            "enum": [
+              "sem_calibracao",
+              "sem_dados",
+              "seco",
+              "faixa_coberta",
+              "na_faixa"
+            ],
+            "nullable": true,
+            "description": "Estado da faixa resistiva; null em registros anteriores ao cálculo no backend."
           },
           "umidadePct": {
             "type": "number",
@@ -598,7 +645,10 @@
           "timestampRtc",
           "distanciaCm",
           "nivelUltrassonicoCm",
+          "resistivoRaw",
           "nivelResistivoCm",
+          "percentualResistivoPct",
+          "estadoResistivo",
           "umidadePct",
           "percentualNivelPct",
           "estadoNaLeitura",
@@ -673,6 +723,24 @@
             "minimum": 0,
             "exclusiveMinimum": true,
             "description": "Altura da água em 100%, independente do limite de inundação. Máximo: distanciaFundoCm - 2."
+          },
+          "resistivoTopoFundoCm": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 4,
+            "description": "Altura do topo das trilhas resistivas até o fundo. Faixa sensível fixa de 4 cm. Enviar os três campos resistivos juntos, ou todos null para remover; omitir preserva a calibração do mesmo dispositivo."
+          },
+          "resistivoRawSeco": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1023
+          },
+          "resistivoRawCoberto": {
+            "type": "integer",
+            "nullable": true,
+            "minimum": 0,
+            "maximum": 1023
           }
         },
         "required": [

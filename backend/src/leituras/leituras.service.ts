@@ -4,6 +4,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateLeituraDto } from './dto/create-leitura.dto.js';
 import { LeiturasGateway } from './leituras.gateway.js';
 import { AlertasService, classifyLevel } from '../alertas/alertas.service.js';
+import { calculateResistiveLevel } from '../alertas/resistive-level.js';
 import {
   calculateLevel,
   calculatePercentage,
@@ -31,7 +32,7 @@ export class LeiturasService {
           versao: dados.versao,
           idDispositivo: dados.idDispositivo,
           idLeitura: dados.idLeitura,
-          timestampRtc: dados.timestampRtc,
+          timestampRtc: dados.timestampRtc ?? recebidoEm.toISOString(),
 
           distanciaCm: dados.distanciaCm ?? null,
           nivelUltrassonicoCm: nivel,
@@ -44,7 +45,12 @@ export class LeiturasService {
                 : classifyLevel(nivel, config),
           configuracaoCalculo: config,
           recebidoEm,
-          nivelResistivoCm: dados.nivelResistivoCm ?? null,
+          resistivoRaw: dados.resistivoRaw ?? null,
+          ...calculateResistiveLevel(
+            dados.idDispositivo,
+            dados.resistivoRaw,
+            config,
+          ),
           umidadePct: dados.umidadePct ?? null,
         },
       });

@@ -63,6 +63,12 @@ describe('LeiturasService', () => {
     expect(service).toBeDefined();
   });
 
+  it('usa o horario atual de recebimento quando o RTC nao foi informado', async () => {
+    create.mockImplementationOnce(({ data }) => ({ ...data, id: 'without-rtc' }));
+    const result = await service.create({ ...input, timestampRtc: undefined });
+    expect(result.leitura.timestampRtc).toBe(result.leitura.recebidoEm.toISOString());
+  });
+
   it('emits only after persistence, preserving the HTTP response', async () => {
     let complete!: (value: typeof saved) => void;
     create.mockReturnValueOnce(
@@ -86,6 +92,16 @@ describe('LeiturasService', () => {
     expect(notifyCreated).not.toHaveBeenCalled();
   });
 
+  it.each([0, 731, 1023, undefined])(
+    'preserves raw ADC %s without inventing a calibrated level',
+    async (resistivoRaw) => {
+      create.mockImplementationOnce(({ data }) => ({ ...data, id: 'raw-adc' }));
+      const result = await service.create({ ...input, resistivoRaw });
+      expect(result.leitura.resistivoRaw).toBe(resistivoRaw ?? null);
+      expect(result.leitura.nivelResistivoCm).toBeNull();
+    },
+  );
+
   it('ignores the legacy level and persists the backend calculation before notifying', async () => {
     create.mockImplementationOnce(({ data }) => ({
       ...data,
@@ -102,6 +118,54 @@ describe('LeiturasService', () => {
     expect(result.leitura.configuracaoCalculo).toEqual(config);
     expect(result.leitura.umidadePct).toBeNull();
     expect(notifyCreated).toHaveBeenCalledExactlyOnceWith('calculated');
+  });
+
+  it('calcula o resistivo no backend com snapshot, ignora nível legado e preserva o histórico', async () => {
+    const calibrated = {
+      ...config,
+      distanciaFundoCm: 15.7,
+      alturaCheioCm: 10,
+      resistivoTopoFundoCm: 9.6,
+      resistivoRawSeco: 100,
+      resistivoRawCoberto: 700,
+    };
+    const alerts = {
+      withConfiguration: (
+        operation: (
+          value: typeof calibrated,
+          received: Date,
+        ) => Promise<unknown>,
+      ) => operation(calibrated, new Date()),
+    };
+    const subject = new LeiturasService(
+      { leitura: { create, findMany } } as unknown as PrismaService,
+      { notifyCreated } as unknown as LeiturasGateway,
+      alerts as unknown as AlertasService,
+    );
+    create.mockImplementation(({ data }) => ({
+      ...structuredClone(data),
+      id: 'resistive',
+    }));
+    const result = await subject.create({
+      ...input,
+      distanciaCm: 8.1,
+      resistivoRaw: 400,
+      nivelResistivoCm: 999,
+    });
+    expect(result.leitura).toMatchObject({
+      nivelResistivoCm: 7.6,
+      nivelUltrassonicoCm: 7.6,
+      percentualResistivoPct: 76,
+      estadoResistivo: 'na_faixa',
+      configuracaoCalculo: calibrated,
+    });
+    calibrated.resistivoTopoFundoCm = 10.6;
+    const next = await subject.create({ ...input, resistivoRaw: 400 });
+    expect(next.leitura.nivelResistivoCm).toBe(8.6);
+    expect(result.leitura.nivelResistivoCm).toBe(7.6);
+    const legacy = { nivelResistivoCm: 2, resistivoRaw: 400 };
+    findMany.mockResolvedValueOnce([legacy]);
+    await expect(subject.findAll()).resolves.toEqual([legacy]);
   });
 
   it('persists zero and percentages above 100 without recalculating old query results', async () => {

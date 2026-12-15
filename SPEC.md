@@ -6,9 +6,13 @@ O BarragemIot é um protótipo acadêmico do Projeto Integrador V de Engenharia 
 
 O Arduino Mega 2560 coleta a distância até a água com o HC-SR04 e dispõe de sensor resistivo complementar, DHT para umidade e RTC para horário. A comunicação com o backend usa Ethernet Shield W5100 e HTTP. O backend NestJS valida e persiste os dados em MongoDB por meio do Prisma; o frontend Next.js apresenta medições, histórico, previsão de chuva e alarmes configuráveis.
 
+Sem horário válido do RTC, a placa continua enviando as medições e o backend usa seu horário de recebimento como referência temporal.
+
 O painel também solicita previsões de nível a um modelo executado na FPGA, com entradas manuais ou cotas selecionadas do histórico. O backend faz a ponte com a JTAG UART no computador conectado à placa. Essa previsão não altera os alarmes da maquete; o comportamento de cada entrada e seus limites estão nas specs específicas.
 
 Arduino e backend calculam o nível independentemente com referências compartilhadas. O alarme físico é decidido localmente pela placa, permitindo operação com a última configuração válida mesmo sem rede. O painel recebe notificações de atualização pelo backend e oferece seus próprios avisos visuais e sonoros.
+
+O resistivo complementa o ultrassônico numa faixa superior de 4 cm, com posição e calibração elétrica configuradas pelo painel. O backend converte sua leitura bruta em altura desde o fundo para comparação entre sensores; a altura de barragem cheia é comum aos dois. Os alarmes continuam baseados no ultrassônico. Detalhes de calibração e limites estão nas specs específicas.
 
 ## Limites do protótipo
 

@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import type { Reading } from "@/types/domain";
 import { formatDateTime, formatValue } from "@/utils/formatters";
+import { resistiveStatusLabel } from "@/utils/resistive-status";
 interface Props {
   readings: Reading[];
   total: number;
@@ -68,7 +69,11 @@ export default function ReadingsTable({
               <TableCell>{r.readingId ?? r.id}</TableCell>
               <TableCell>{formatValue(r.distanceCm, " cm")}</TableCell>
               <TableCell>{formatValue(r.ultrasonicLevelCm, " cm")}</TableCell>
-              <TableCell>{formatValue(r.resistiveLevelCm, " cm")}</TableCell>
+              <TableCell>
+                {r.resistiveLevelCm !== null
+                  ? formatValue(r.resistiveLevelCm, " cm")
+                  : resistiveStatusLabel(r.resistiveState)}
+              </TableCell>
               <TableCell>{formatValue(r.humidityPct, "%")}</TableCell>
               <TableCell>
                 <Typography

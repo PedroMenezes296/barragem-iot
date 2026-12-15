@@ -200,6 +200,8 @@ void inicializarContadorBoot() {
 bool obterTimestampRtc(char* iso, size_t isoCap, char* compacto, size_t compactoCap) {
   if (!rtcPronto) return false;
   const DateTime agora = rtc.now();
+  if (agora.month() < 1 || agora.month() > 12 || agora.day() < 1 || agora.day() > 31 ||
+      agora.hour() > 23 || agora.minute() > 59 || agora.second() > 59 || !agora.isValid()) return false;
 
   int n = snprintf(iso, isoCap, "%04d-%02d-%02dT%02d:%02d:%02d%s",
       agora.year(), agora.month(), agora.day(), agora.hour(), agora.minute(), agora.second(), FUSO_ISO8601);
@@ -367,30 +369,41 @@ bool montarPayload(char* destino, size_t capacidade) {
   float distancia = 0, umidade = 0, nivelResistivo = 0;
   const bool temDistancia = obterDistanciaMedia(&distancia);
 
-  // Sensor resistivo permanece desabilitado ate concluir a calibracao.
-  const bool temNivelResistivo = false;
+  // Sem calibracao, enviar apenas o ADC real, sem inventar nivel em cm.
+  const bool temNivelResistivo = obterNivelResistivo(&nivelResistivo);
   const bool temUmidade = obterUmidade(&umidade);
 
   char timestamp[32];
   char timestampCompacto[20];
-  if (!obterTimestampRtc(timestamp, sizeof(timestamp), timestampCompacto, sizeof(timestampCompacto))) {
-    Serial.println(F("Leitura nao enviada: horario do RTC indisponivel."));
-    return false;
+  const bool temHorarioRtc = obterTimestampRtc(timestamp, sizeof(timestamp), timestampCompacto, sizeof(timestampCompacto));
+  if (!temHorarioRtc) {
+    strcpy(timestampCompacto, "SEMRTC");
+    Serial.println(F("RTC indisponivel/invalido: usando horario de recebimento do servidor."));
   }
 
   char idLeitura[72];
   gerarIdLeitura(timestampCompacto, idLeitura, sizeof(idLeitura));
 
   int n = snprintf(destino, capacidade,
-      "{\"versao\":1,\"idDispositivo\":\"%s\",\"idLeitura\":\"%s\",\"timestampRtc\":\"%s\"}",
-      ID_DISPOSITIVO, idLeitura, timestamp);
+      "{\"versao\":1,\"idDispositivo\":\"%s\",\"idLeitura\":\"%s\"",
+      ID_DISPOSITIVO, idLeitura);
   if (n < 0 || (size_t)n >= capacidade) return false;
 
-  // Retira o } final para acrescentar os campos opcionais.
-  size_t usado = (size_t)n - 1;
-  destino[usado] = '\0';
+  size_t usado = (size_t)n;
+  // Sem RTC válido, omitir o horário para o backend usar seu relógio atual.
+  if (temHorarioRtc) {
+    n = snprintf(destino + usado, capacidade - usado, ",\"timestampRtc\":\"%s\"", timestamp);
+    if (n < 0 || (size_t)n >= capacidade - usado) return false;
+    usado += (size_t)n;
+  }
 
   if (temDistancia && !anexarCampoNumero(destino, capacidade, &usado, "distanciaCm", distancia)) return false;
+  if (resistivoRawValido) {
+    const int n = snprintf(destino + usado, capacidade - usado,
+        ",\"resistivoRaw\":%d", resistivoRawAtual);
+    if (n < 0 || (size_t)n >= capacidade - usado) return false;
+    usado += (size_t)n;
+  }
   if (temNivelResistivo && !anexarCampoNumero(destino, capacidade, &usado, "nivelResistivoCm", nivelResistivo)) return false;
   if (temUmidade && !anexarCampoNumero(destino, capacidade, &usado, "umidadePct", umidade)) return false;
 

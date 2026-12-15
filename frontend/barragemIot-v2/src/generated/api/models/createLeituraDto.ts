@@ -21,10 +21,11 @@ export interface CreateLeituraDto {
      */
   idLeitura: string;
   /**
-     * Data e hora da medição no RTC em ISO 8601 com fuso obrigatório.
+     * Horário do RTC em ISO 8601 com fuso obrigatório quando informado. Se omitido ou null (RTC indisponível), o backend usa seu horário de recebimento em UTC.
+     * @nullable
      * @pattern (Z|[+-]\d{2}:\d{2})$
      */
-  timestampRtc: string;
+  timestampRtc?: string | null;
   /**
      * Distância do HC-SR04 à superfície da água, em cm; entrada do cálculo no backend (referência - distância). Faixa mensurável: 2 a 400 cm e até a referência. Fora dela, nível salvo como null. Omitir quando indisponível; também aceita null.
      * @minimum 0
@@ -39,7 +40,15 @@ export interface CreateLeituraDto {
      */
   nivelUltrassonicoCm?: number | null;
   /**
-     * Nível da água em cm dentro da faixa calibrada do sensor resistivo. Omitir sem calibração; o validador atual também aceita null.
+     * Leitura bruta do ADC de 10 bits em A0, sem unidade de comprimento. Independe da calibração; omitir quando indisponível.
+     * @minimum 0
+     * @maximum 1023
+     * @nullable
+     */
+  resistivoRaw?: number | null;
+  /**
+     * Legado: aceito mas ignorado. O backend calcula o nível resistivo desde o fundo com resistivoRaw e a calibração salva pelo painel.
+     * @deprecated
      * @minimum 0
      * @nullable
      */

@@ -22,9 +22,10 @@ O JSON V1 do dispositivo contém:
 | --- | --- |
 | `versao` | Inteiro igual a 1. |
 | `idDispositivo`, `idLeitura` | Textos não vazios; identificam equipamento e medição. |
-| `timestampRtc` | Horário da coleta em ISO 8601 com fuso explícito. |
+| `timestampRtc` | Horário do RTC em ISO 8601 com fuso explícito; opcional/anulável. Na ausência, o backend salva seu horário de recebimento em UTC nesse campo. Um horário informado inválido continua sendo rejeitado. |
 | `distanciaCm` | Distância até a água, numérica e não negativa; opcional/anulável. |
-| `nivelResistivoCm` | Nível em centímetros, não negativo e somente após calibração; opcional/anulável. |
+| `resistivoRaw` | Leitura bruta de A0, inteira entre 0 e 1023, sem unidade de comprimento; opcional/anulável e independente de calibração. |
+| `nivelResistivoCm` | Entrada legada opcional/anulável, numérica e não negativa; validada mas ignorada. O backend calcula o valor salvo a partir de `resistivoRaw`. |
 | `umidadePct` | Umidade entre 0 e 100%; opcional/anulável. |
 | `nivelUltrassonicoCm` | Entrada legada opcional/anulável, validada mas ignorada; o backend calcula o valor salvo. |
 
@@ -50,6 +51,16 @@ A configuração percentual V2 exige `2 < distanciaFundoCm <= 400`, `0 < alturaC
 A classificação ocorre por intervalo em cada leitura válida, sem histerese nem permanência mínima. Configurações V1 existentes continuam usando centímetros até conversão explícita, com preservação dos valores originais.
 
 O estado atual usa a última leitura **recebida** do dispositivo e expira após 30 segundos, independentemente do RTC. Também distingue `desativado`, `sem_dados` e `desatualizado`. Uma consulta por outro dispositivo retorna estado desativado e valores nulos. Alarmes desativados permitem consultar nível e percentual válidos. Alterar calibração ou dispositivo exige uma nova leitura para avaliação; não recalcula o histórico.
+
+### Resistivo: faixa superior e referência ao fundo
+
+`GET/PUT /alertas/configuracao` também disponibiliza `resistivoTopoFundoCm` (altura do topo das trilhas sensíveis ao fundo, pelo menos 4 cm), `resistivoRawSeco` e `resistivoRawCoberto` (inteiros distintos entre 0 e 1023). A faixa sensível deste modelo é fixa em 4 cm, instalada verticalmente. Os três campos devem ser informados juntos; todos `null` removem a calibração. Omissão preserva a calibração do mesmo dispositivo; ao trocar de dispositivo sem informar nova calibração, ela é removida. Configurações antigas retornam esses campos nulos. Não se presume calibração pelos valores sugeridos no painel.
+
+Em novas leituras do dispositivo configurado, `fracao = (resistivoRaw - resistivoRawSeco) / (resistivoRawCoberto - resistivoRawSeco)`. Para `0 < fracao < 1`, `nivelResistivoCm = resistivoTopoFundoCm - 4 + fracao × 4`, arredondado a duas casas. A conversão funciona com ADC crescente ou decrescente. `percentualResistivoPct` usa a mesma `alturaCheioCm` da barragem; não representa a porcentagem de trilhas molhadas. O cálculo independe da ativação dos alarmes e não participa de sua classificação.
+
+`estadoResistivo` distingue `sem_calibracao` (sem referências válidas ou outro dispositivo), `sem_dados` (ADC ausente/inválido), `seco` (`fracao <= 0`), `faixa_coberta` (`fracao >= 1`) e `na_faixa`. Nos estados diferentes de `na_faixa`, nível e percentual resistivos são nulos: seco não significa barragem vazia; faixa coberta não permite distinguir o limite superior de água acima dele. Sem altura de cheio, o percentual é nulo mesmo com nível resistivo válido.
+
+A calibração faz parte do snapshot de cada nova leitura. Alterações só afetam novas medições; registros antigos preservam valores e semântica originais, com os novos campos de estado/percentual nulos. A conversão linear é uma aproximação da prova de conceito e depende de validação física num ponto intermediário, com a mesma água e montagem.
 
 ## Persistência e atualização
 
@@ -92,9 +103,11 @@ O backend deve executar no computador conectado ao USB-Blaster. No projeto Nios 
 
 ## Integração com o hardware
 
-O firmware em `hardware/arduino_pi5_ethernet/` usa Mega 2560, W5100, HC-SR04, DHT e RTC DS3231. Envia JSON por HTTP a cada cinco segundos na maquete, sem acesso direto ao banco. A calibração resistiva ainda está indefinida no fonte; esse nível é omitido enquanto indisponível.
+O firmware em `hardware/arduino_pi5_ethernet/` usa Mega 2560, W5100, HC-SR04, DHT e RTC DS3231. Envia JSON por HTTP a cada cinco segundos na maquete, sem acesso direto ao banco. Envia a leitura real de A0 em `resistivoRaw` mesmo sem calibração, preservando zero quando efetivamente lido. O caminho legado de conversão local resistiva continua indefinido no fonte, e seu eventual `nivelResistivoCm` enviado é ignorado pelo backend. A calibração do painel é aplicada pelo backend ao ADC recebido, sem recompilar o firmware. Registros anteriores sem o campo bruto retornam `null`. O ADC não confirma por si só a presença ou a conexão correta do sensor.
 
 A placa consulta a configuração ao iniciar a comunicação e a cada dez segundos. Calcula nível, percentual e alarme físico localmente; envia a distância para cálculo independente no backend. `/alertas/estado` não comanda o buzzer ou relé. A última configuração válida fica em duas cópias versionadas com CRC na EEPROM e é recuperada sem rede.
+
+RTC ausente ou data inválida não bloqueia o envio: o firmware omite `timestampRtc`, identifica a leitura com `SEMRTC` mais os contadores de boot/sequência e registra o fallback na serial. O backend preenche o campo com o mesmo instante de `recebidoEm`, em UTC. Esse horário representa a chegada ao servidor, não a coleta original; em reenvios, pode ser posterior à medição. Com RTC válido, o horário da placa continua sendo enviado normalmente.
 
 Falha de comunicação preserva a configuração e a avaliação local das novas amostras. Uma medição inválida ou sem atualização válida há mais de um segundo preserva um alarme de nível já ativo. Sem alarme ativo, falta de configuração ou medição gera sinal intermitente de falha apenas no buzzer. Desativação explícita silencia o buzzer e desliga o relé. Existem trechos síncronos; não há prazo de tempo real garantido.
 

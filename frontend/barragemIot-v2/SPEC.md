@@ -21,6 +21,12 @@ Os serviços consultam a API no servidor Next.js com clientes Fetch gerados pelo
 
 O histórico e os gráficos usam o horário de recebimento (`recebidoEm`) para ordenação; o horário do RTC permanece disponível separadamente. Distância e nível são grandezas diferentes. Valores nulos não viram zero, e nível resistivo só é comparável dentro de sua faixa calibrada.
 
+Se o firmware não tiver horário válido do RTC, o backend preenche `timestampRtc` com o horário de recebimento em UTC. Nesse fallback, o horário separado coincide com `recebidoEm` e não representa o instante original da coleta.
+
+O contrato gerado inclui `resistivoRaw`, a leitura bruta de A0 entre 0 e 1023, usada nos botões de calibração e nunca interpretada diretamente como centímetros. O card resistivo e o gráfico usam a altura desde o fundo calculada pelo backend; o percentual resistivo usa a altura de cheio comum à barragem. Sem calibração, o nível permanece indisponível. Leituras antigas sem `estadoResistivo = na_faixa` não entram na comparação numérica, pois seu valor resistivo pode representar apenas imersão local; seus valores originais permanecem na API.
+
+Com sensor seco, card e histórico mostram “Água não alcançou a faixa sensível”; com todas as trilhas cobertas, mostram “Faixa sensível coberta — limite de medição”. Os dois extremos ficam sem altura exata e percentual resistivos; o gráfico mantém lacunas. A comparação usa apenas o interior da faixa calibrada, sem extrapolar para o restante do reservatório.
+
 O card principal usa o percentual e a validade do estado atual do backend. Sem calibração ou dados recentes, mostra indisponibilidade. Acima de 100%, mantém o número real e limita apenas o arco visual. A porcentagem expressa altura relativa, sem equivalência automática com volume.
 
 A previsão apresenta hoje e os seis dias seguintes, precipitação em milímetros, localidade, fonte e horário da consulta ao provedor no fuso configurado. Dias nulos ficam sem barra, sem sugerir chuva zero. A área meteorológica carrega separadamente com `Suspense`. Com a página visível, reconsulta a cada duas horas e ao retornar à aba; após erro, tenta novamente a cada minuto.
@@ -40,6 +46,12 @@ O modal mostra carregamento, erro ou a previsão única em cm e preserva a lista
 ## Configuração e monitoramento dos alarmes
 
 O formulário permite informar dispositivo, distância do sensor ao fundo, altura correspondente a 100%, limites de seca/atenção/inundação e ativação. Aceita vírgula decimal e segue as faixas validadas pelo backend. Configurações antigas em centímetros podem ser convertidas explicitamente após informar a altura de 100%, com revisão de limites inválidos ou sobrepostos. Salvar desativado mantém os valores guardados.
+
+Na mesma tela `/alertas`, a seção resistiva permite habilitar/remover sua calibração e informar a altura do **topo das trilhas sensíveis** ao fundo, com faixa fixa de 4 cm. Mostra o intervalo de altura calculado (`topo - 4` até `topo`). Sem valores salvos, sugere 15,70 cm para a referência ultrassônica e 9,60 cm para o topo resistivo, mantendo a altura de cheio em branco e a calibração resistiva desabilitada. As sugestões não são aplicadas automaticamente. A altura de cheio é única para os dois sensores e não corresponde necessariamente ao topo do resistivo.
+
+“Capturar sensor seco” e “Capturar com 4 cm cobertos” consultam as leituras pela API existente, por Server Action e sem cache. Após obter a leitura inicial do dispositivo selecionado, aguardam outra leitura com ID e recebimento posteriores, por até 15 segundos, consultando a cada segundo. A nova leitura precisa conter ADC inteiro válido e recebimento recente. Erro ou timeout limpa a referência em recaptura e apresenta a falha, sem salvar. Os botões mostram carregamento; a captura concluída exibe ADC, ID e horário de recebimento. A orientação é manter as trilhas secas ou os 4 cm cobertos durante a operação, sem molhar conectores.
+
+Capturas preenchem apenas o rascunho. Salvar exige ambas as referências distintas, posição válida e os demais campos existentes, incluindo a altura de cheio. A calibração passa a valer nas próximas leituras; retirar a habilitação e salvar a remove. Trocar o dispositivo limpa as capturas. Atualizações ao vivo de leituras preservam o formulário, e seus controles ficam bloqueados durante captura/salvamento. O modo demonstração bloqueia captura e persistência. Essa calibração não exige editar o `.ino`; os alarmes permanecem ultrassônicos.
 
 Alarmes reais de seca, atenção ou inundação abrem uma janela global de confirmação e mantêm faixa fixa e fundo na cor do estado. Confirmar fecha a janela e silencia aquela ocorrência. Novas leituras do mesmo alerta e navegação entre páginas preservam a confirmação; mudança de tipo ou nova ocorrência após normalização exige outra confirmação. Recarregar reinicia essa memória.
 

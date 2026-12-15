@@ -22,6 +22,23 @@ void resetRuntime() {
   estadoUltra = ULTRA_OCIOSO;
 }
 
+void testResistivePayload() {
+  char payload[320];
+  rtcPronto = true;
+  resistivoRawValido = true;
+  for (int raw : {0, 731, 1023}) {
+    resistivoRawAtual = raw;
+    assert(montarPayload(payload, sizeof(payload)));
+    const std::string field = "\"resistivoRaw\":" + std::to_string(raw);
+    assert(std::string(payload).find(field) != std::string::npos);
+    assert(!strstr(payload, "nivelResistivoCm"));
+  }
+  resistivoRawValido = false;
+  assert(montarPayload(payload, sizeof(payload)));
+  assert(!strstr(payload, "resistivoRaw"));
+  assert(!strstr(payload, "nivelResistivoCm"));
+}
+
 void testRtcAndHumidityPayload() {
   char payload[320];
   rtcPronto = true;
@@ -60,11 +77,18 @@ void testRtcAndHumidityPayload() {
   assert(montarPayload(payload, sizeof(payload)));
   assert(!strstr(payload, "umidadePct"));
 
-  // Sem RTC nao criar pacote/ID nem iniciar HTTP; o alarme local continua.
+  // Sem RTC, enviar sem timestamp para o backend usar seu horario atual.
   rtcPronto = false;
   const uint32_t previousSequence = contadorLeitura;
-  assert(!montarPayload(payload, sizeof(payload)));
-  assert(contadorLeitura == previousSequence);
+  assert(montarPayload(payload, sizeof(payload)));
+  assert(contadorLeitura == previousSequence + 1);
+  assert(!strstr(payload, "timestampRtc"));
+  assert(strstr(payload, "arduino-mega-01-SEMRTC-B"));
+  rtcPronto = true;
+  rtc.current = DateTime(2026, 13, 25, 17, 30, 0);
+  assert(montarPayload(payload, sizeof(payload)));
+  assert(!strstr(payload, "timestampRtc"));
+  rtcPronto = false;
   envioPendente = false;
   ethernetPronto = true;
   fakeConnect = false;
@@ -72,12 +96,14 @@ void testRtcAndHumidityPayload() {
   ultimoEnvioGeradoMs = millis() - INTERVALO_ENVIO_MS;
   const unsigned int connections = fakeConnections;
   gerenciarEnvio();
-  assert(!envioPendente && fakeConnections == connections);
+  assert(envioPendente && fakeConnections == connections + 1);
+  assert(!strstr(payloadPendente, "timestampRtc"));
   sample(10);
   assert(resultadoLocal.state == LocalAlarm::FLOOD && alarmeAtivo);
 
   // Reenvios mantem a medicao original, mesmo com novo horario/umidade.
   rtcPronto = true;
+  envioPendente = false;
   rtc.current = DateTime(2026, 11, 25, 17, 31, 0);
   umidadeValida = true;
   umidadeAtualPct = 39;
@@ -292,6 +318,7 @@ int main() {
   assert(aplicarConfiguracaoAlarmes(validJson));
   assert(quantidadeDistancias == 0);
   sample(40); assert(resultadoLocal.percentage == 80 && resultadoLocal.state == LocalAlarm::ATTENTION);
+  testResistivePayload();
   testRtcAndHumidityPayload();
   std::cout << "Firmware: formulas, limites, offline, HTTP timeout, EEPROM/reinicio/corrupcao/corte de energia, buzzer, RTC, umidade e reenvios OK.\n";
 }

@@ -18,6 +18,7 @@ import {
   type AlarmState,
 } from './alertas.dto.js';
 import { calculatePercentage, maximumLevel } from './sensor-level.js';
+import { isValidResistiveCalibration } from './resistive-level.js';
 
 export function validateLimits(input: UpdateAlarmConfigDto): void {
   input = plainToInstance(UpdateAlarmConfigDto, input);
@@ -25,6 +26,18 @@ export function validateLimits(input: UpdateAlarmConfigDto): void {
     whitelist: true,
     forbidNonWhitelisted: true,
   });
+  const resistive = [
+    input.resistivoTopoFundoCm,
+    input.resistivoRawSeco,
+    input.resistivoRawCoberto,
+  ];
+  const unchanged = resistive.every((value) => value === undefined);
+  const removed = resistive.every((value) => value === null);
+  if (!unchanged && !removed && !isValidResistiveCalibration(input)) {
+    throw new BadRequestException(
+      'Informe os três campos resistivos: topo a pelo menos 4 cm do fundo e leituras inteiras distintas entre 0 e 1023; ou envie todos null para remover.',
+    );
+  }
   if (
     errors.length ||
     input.distanciaFundoCm <= MIN_SENSOR_DISTANCE_CM ||
@@ -71,6 +84,9 @@ export class AlertasService implements OnModuleInit {
     inundacaoCm: null,
     atualizadoEm: null,
     nivelMaximoConfiguravelCm: null,
+    resistivoTopoFundoCm: null,
+    resistivoRawSeco: null,
+    resistivoRawCoberto: null,
   };
   // Persistido com a configuração: leituras anteriores a uma troca de referência
   // continuam no histórico, mas não podem comandar o alarme.
@@ -196,7 +212,12 @@ export class AlertasService implements OnModuleInit {
   }
 
   getConfig(): AlarmConfigDto {
-    return { ...this.config };
+    return {
+      ...this.config,
+      resistivoTopoFundoCm: this.config.resistivoTopoFundoCm ?? null,
+      resistivoRawSeco: this.config.resistivoRawSeco ?? null,
+      resistivoRawCoberto: this.config.resistivoRawCoberto ?? null,
+    };
   }
 
   private nextTimestamp(): Date {
@@ -261,6 +282,21 @@ export class AlertasService implements OnModuleInit {
       }
       const config = {
         ...values,
+        resistivoTopoFundoCm:
+          input.resistivoTopoFundoCm === undefined &&
+          values.idDispositivo === this.config.idDispositivo
+            ? (this.config.resistivoTopoFundoCm ?? null)
+            : (input.resistivoTopoFundoCm ?? null),
+        resistivoRawSeco:
+          input.resistivoRawSeco === undefined &&
+          values.idDispositivo === this.config.idDispositivo
+            ? (this.config.resistivoRawSeco ?? null)
+            : (input.resistivoRawSeco ?? null),
+        resistivoRawCoberto:
+          input.resistivoRawCoberto === undefined &&
+          values.idDispositivo === this.config.idDispositivo
+            ? (this.config.resistivoRawCoberto ?? null)
+            : (input.resistivoRawCoberto ?? null),
         secaCm: null,
         atencaoCm: null,
         inundacaoCm: null,
