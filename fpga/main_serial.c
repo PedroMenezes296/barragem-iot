@@ -1,8 +1,8 @@
 /* main_serial.c — Nios II "servidor" da rede neural pela JTAG UART.
  * Protocolo (texto, uma linha por mensagem):
  *   PC -> FPGA : N_IN inteiros separados por espaço, cada valor multiplicado por 100
- *                (ordem do notebook: cotas da mais antiga p/ a mais recente, depois chuvas)
- *   FPGA -> PC : "R <previsao x100>"   ou   "E ENTRADAS" se vierem valores a menos
+ *                (7 niveis, da medicao mais antiga para a mais recente, sem chuva)
+ *   FPGA -> PC : "R <previsao x100>"   ou   "E ENTRADAS" para uma linha invalida
  * Ao iniciar, a FPGA envia "PRONTO". Sem printf/scanf/atof (economiza memória). */
 #include "sys/alt_stdio.h"
 #include "rede_nn.h"
@@ -22,30 +22,42 @@ static void print_long(long v)
     while (i > 0) alt_putchar(buf[--i]);
 }
 
-static void ler_linha(char *buf, int max)
+static int ler_linha(char *buf, int max)
 {
-    int n = 0, c;
+    int n = 0, c, excedeu = 0;
     for (;;) {
         c = alt_getchar();
         if (c < 0 || c == '\r') continue;
         if (c == '\n') break;
         if (n < max - 1) buf[n++] = (char)c;
+        else excedeu = 1;
     }
     buf[n] = 0;
+    return !excedeu;
 }
 
-/* devolve quantos inteiros leu (no máximo 'max') */
+/* Rejeita valores extras, tokens incompletos e overflow de 32 bits. */
 static int ler_inteiros(const char *s, long *out, int max)
 {
     int n = 0;
-    while (n < max) {
-        long v = 0; int neg = 0;
-        while (*s == ' ') s++;
+    for (;;) {
+        unsigned long v = 0, limite;
+        int neg = 0;
+        while (*s == ' ' || *s == '\t') s++;
         if (!*s) break;
+        if (n == max) return -1;
         if (*s == '-') { neg = 1; s++; }
-        if (*s < '0' || *s > '9') break;
-        while (*s >= '0' && *s <= '9') v = v * 10 + (*s++ - '0');
-        out[n++] = neg ? -v : v;
+        if (*s < '0' || *s > '9') return -1;
+        limite = neg ? 2147483648UL : 2147483647UL;
+        while (*s >= '0' && *s <= '9') {
+            unsigned long digito = (unsigned long)(*s++ - '0');
+            if (v > (limite - digito) / 10UL) return -1;
+            v = v * 10UL + digito;
+        }
+        if (*s && *s != ' ' && *s != '\t') return -1;
+        out[n++] = neg
+            ? (v == 2147483648UL ? (-2147483647L - 1L) : -(long)v)
+            : (long)v;
     }
     return n;
 }
@@ -59,8 +71,10 @@ int main(void)
 
     alt_putstr("PRONTO\n");
     for (;;) {
-        ler_linha(linha, MAX_LINHA);
-        if (ler_inteiros(linha, v, N_IN) != N_IN) { alt_putstr("E ENTRADAS\n"); continue; }
+        if (!ler_linha(linha, MAX_LINHA) || ler_inteiros(linha, v, N_IN) != N_IN) {
+            alt_putstr("E ENTRADAS\n");
+            continue;
+        }
         for (i = 0; i < N_IN; i++) x[i] = (float)v[i] / 100.0f;
         alt_putstr("R ");
         print_long(x100(prever(x)));

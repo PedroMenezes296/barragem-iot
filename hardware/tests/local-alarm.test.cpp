@@ -18,8 +18,67 @@ void resetRuntime() {
   quantidadeDistancias = 0;
   alarmeAtivo = false;
   falhaLocal = false;
+  falhaApi = false;
+  inicioFalhaApiMs = 0;
   frequenciaBuzzer = fakeTone = 0;
   estadoUltra = ULTRA_OCIOSO;
+}
+
+void testApiBuzzer() {
+  resetRuntime();
+  configuracaoLocal = {12000,2000,8000,9500,1,10000,2};
+  configuracaoLocalValida = true;
+  ethernetPronto = true;
+  fakeHang = false;
+  sample(50);
+  fakeConnect = false;
+  assert(enviarHttpPost("{}") == -1);
+  assert(falhaApi && fakeTone == 2000 && !alarmeAtivo);
+  const unsigned long inicio = inicioFalhaApiMs;
+  for (const unsigned long fase : {150UL, 275UL, 400UL, 5000UL}) {
+    fakeUs = (inicio + fase) * 1000ULL;
+    sample(50);
+    assert(fakeTone == (fase == 275 || fase == 5000 ? 2000U : 0U));
+  }
+  assert(enviarHttpPost("{}") == -1);
+  assert(inicioFalhaApiMs == inicio); // Retry não reinicia o padrão.
+  sample(15);
+  assert(alarmeAtivo && fakeTone == 1000); // Nível tem prioridade.
+  sample(50);
+  fakeConnect = true;
+  fakeResponse = "HTTP/1.1 201 Created\r\n\r\n";
+  assert(enviarHttpPost("{}") == 201);
+  assert(!falhaApi && fakeTone == 0);
+
+  // Falta de resposta também é indisponibilidade, mesmo com TCP conectado.
+  fakeResponse.clear();
+  fakeHang = true;
+  assert(enviarHttpPost("{}") == -1);
+  assert(falhaApi && fakeTone == 2000);
+  fakeHang = false;
+  for (const int status : {400, 500}) {
+    atualizarDisponibilidadeApi(false);
+    fakeResponse = "HTTP/1.1 " + std::to_string(status) + " Error\r\n\r\n";
+    assert(enviarHttpPost("{}") == status);
+    assert(!falhaApi && fakeTone == 0); // Erro HTTP não é falta de conexão.
+  }
+  fakeResponse = "resposta invalida\r\n";
+  assert(enviarHttpPost("{}") == -1 && falhaApi);
+
+  // Resposta de configuração inválida ainda comprova comunicação com a API.
+  fakeResponse = "HTTP/1.0 200 OK\r\n\r\n{}";
+  estadoUltra = ULTRA_OCIOSO;
+  primeiraConsultaConfig = true;
+  sincronizarConfiguracaoAlarmes();
+  assert(!falhaApi && fakeTone == 0);
+  configuracaoLocal.enabled = 0;
+  fakeConnect = false;
+  assert(enviarHttpPost("{}") == -1);
+  assert(falhaApi && !alarmeAtivo && fakeTone == 2000);
+  fakeConnect = true;
+  fakeResponse = "HTTP/1.1 201 Created\r\n\r\n";
+  assert(enviarHttpPost("{}") == 201);
+  assert(!falhaApi && fakeTone == 0);
 }
 
 void testResistivePayload() {
@@ -166,7 +225,7 @@ int main() {
   resetRuntime();
   assert(!armazenamentoAlarmes.load(EEPROM, ID_DISPOSITIVO, configuracaoLocal));
   atualizarAlarmeLocal();
-  assert(falhaLocal && fakeTone == 2000 && !alarmeAtivo);
+  assert(falhaLocal && fakeTone == 0 && !alarmeAtivo);
   assert(aplicarConfiguracaoAlarmes(validJson));
   assert(configuracaoLocalValida);
   const int writes = EEPROM.writes;
@@ -196,18 +255,23 @@ int main() {
   estadoUltra = ULTRA_OCIOSO;
   sincronizarConfiguracaoAlarmes();
   assert(fakeConnections == 1);
+  assert(falhaApi && fakeTone == 1000);
+  fakeConnect = true;
+  fakeResponse = "HTTP/1.1 201 Created\r\n\r\n";
+  assert(enviarHttpPost("{}") == 201);
+  assert(!falhaApi);
   sample(50); assert(!alarmeAtivo);
   sample(15); assert(alarmeAtivo && fakeTone == 1000);
   fakeUs += 2000000;
   atualizarAlarmeLocal();
-  assert(falhaLocal && alarmeAtivo && fakeTone == 1000);
+  assert(falhaLocal && !alarmeAtivo && fakeTone == 0);
   sample(50); assert(!falhaLocal && !alarmeAtivo && fakeTone == 0);
   fakeUs += 2000000;
-  atualizarAlarmeLocal(); assert(falhaLocal && fakeTone == 2000);
+  atualizarAlarmeLocal(); assert(falhaLocal && fakeTone == 0);
   fakeUs += 150000;
   atualizarAlarmeLocal(); assert(fakeTone == 0);
   fakeUs += 100000;
-  atualizarAlarmeLocal(); assert(fakeTone == 2000);
+  atualizarAlarmeLocal(); assert(fakeTone == 0);
   sample(NAN); assert(falhaLocal && resultadoLocal.level == -1);
   sample(1.99f); assert(falhaLocal);
   sample(120.01f); assert(falhaLocal);
@@ -229,10 +293,10 @@ int main() {
   assert(configuracaoLocalValida && !configuracaoLocal.enabled);
   sample(15); assert(!alarmeAtivo && fakeTone == 0);
   fakeUs += 2000000; atualizarAlarmeLocal(); assert(fakeTone == 0);
-  // Reativação e desativação reais pelo JSON, incluindo alarme latched sem sensor.
+  // Reativação e desativação reais pelo JSON, sem preservar alarme sem sensor.
   assert(aplicarConfiguracaoAlarmes(validJson));
   sample(15); assert(alarmeAtivo);
-  fakeUs += 2000000; atualizarAlarmeLocal(); assert(falhaLocal && alarmeAtivo);
+  fakeUs += 2000000; atualizarAlarmeLocal(); assert(falhaLocal && !alarmeAtivo && fakeTone == 0);
   std::string disabledJson = validJson;
   disabledJson.replace(disabledJson.find("true"), 4, "false");
   assert(aplicarConfiguracaoAlarmes(disabledJson.c_str()));
@@ -320,5 +384,6 @@ int main() {
   sample(40); assert(resultadoLocal.percentage == 80 && resultadoLocal.state == LocalAlarm::ATTENTION);
   testResistivePayload();
   testRtcAndHumidityPayload();
+  testApiBuzzer();
   std::cout << "Firmware: formulas, limites, offline, HTTP timeout, EEPROM/reinicio/corrupcao/corte de energia, buzzer, RTC, umidade e reenvios OK.\n";
 }

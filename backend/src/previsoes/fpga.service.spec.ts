@@ -19,7 +19,7 @@ function terminal() {
 describe('Integração serial da FPGA', () => {
   let processo: ReturnType<typeof terminal>;
   let service: FpgaService;
-  const entradas = Array.from({ length: 14 }, (_, i) => i + 0.25);
+  const entradas = Array.from({ length: 7 }, (_, i) => i + 0.25);
   const iniciar = () => vi.advanceTimersByTimeAsync(0);
 
   beforeEach(() => {
@@ -56,7 +56,7 @@ describe('Integração serial da FPGA', () => {
     await expect(primeiro).resolves.toEqual({ previsaoCm: 35.25 });
     await iniciar();
     expect(processo.stdin.read().toString()).toBe(
-      Array(14).fill(0).join(' ') + '\n',
+      Array(7).fill(0).join(' ') + '\n',
     );
     processo.stdout.write('R 0\n');
     await expect(segundo).resolves.toEqual({ previsaoCm: 0 });
@@ -126,6 +126,7 @@ describe('Integração serial da FPGA', () => {
     for (const value of [
       { entradas: entradas.slice(1) },
       { entradas: [...entradas, 1] },
+      { entradas: Array(14).fill(9) },
       { entradas: entradas.map(() => '1') },
       { entradas: entradas.map(() => 21474836.48) },
       { entradas, extra: true },

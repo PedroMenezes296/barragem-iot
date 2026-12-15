@@ -28,7 +28,7 @@ export async function requestFpgaPrediction(
           ? errorData.message
           : null;
       const messages = {
-        400: "Informe exatamente 14 números válidos dentro da faixa aceita pela FPGA.",
+        400: "Informe exatamente 7 números válidos dentro da faixa aceita pela FPGA.",
         503: "A FPGA está indisponível. Verifique a placa e a conexão JTAG UART.",
         504: "A FPGA não respondeu dentro do tempo limite. Tente novamente.",
       };

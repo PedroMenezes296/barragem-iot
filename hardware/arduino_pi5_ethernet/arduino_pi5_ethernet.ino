@@ -79,7 +79,8 @@ LocalAlarm::Store<EEPROMClass> armazenamentoAlarmes;
 bool configuracaoLocalValida = false;
 LocalAlarm::Result resultadoLocal = {LocalAlarm::NO_DATA, -1, NAN};
 bool falhaLocal = false;
-unsigned long inicioFalhaMs = 0;
+bool falhaApi = false;
+unsigned long inicioFalhaApiMs = 0;
 unsigned long ultimaConsultaConfigMs = 0;
 bool primeiraConsultaConfig = true;
 uint16_t frequenciaBuzzer = 0;
@@ -161,17 +162,14 @@ void atualizarAlarmeLocal() {
   const bool leituraValida = obterDistanciaMedia(&distancia);
   resultadoLocal = LocalAlarm::evaluate(configuracaoLocal, distancia, leituraValida);
   const bool falha = !configuracaoLocalValida || resultadoLocal.level < 0;
-  if (falha && !falhaLocal) inicioFalhaMs = millis();
   if (falha != falhaLocal) {
     Serial.println(falha ? F("FALHA LOCAL: configuracao ou medicao indisponivel.") : F("Medicao local restabelecida."));
   }
   falhaLocal = falha;
-  if (configuracaoLocalValida && !configuracaoLocal.enabled) definirAlarme(false);
-  else if (!falha) definirAlarme(LocalAlarm::alarming(resultadoLocal.state));
-  // Sem leitura válida, preservar um alarme de nível já ativo. Não inventar nível zero.
+  definirAlarme(!falha && LocalAlarm::alarming(resultadoLocal.state));
   uint16_t frequencia = alarmeAtivo ? 1000 : 0;
-  if (!alarmeAtivo && falha && (!configuracaoLocalValida || configuracaoLocal.enabled)) {
-    const unsigned long fase = (millis() - inicioFalhaMs) % 5000UL;
+  if (!alarmeAtivo && falhaApi) {
+    const unsigned long fase = (millis() - inicioFalhaApiMs) % 5000UL;
     if (fase < 100 || (fase >= 250 && fase < 350)) frequencia = 2000;
   }
   if (frequencia != frequenciaBuzzer) {
@@ -179,6 +177,12 @@ void atualizarAlarmeLocal() {
     if (frequencia) tone(PINO_BUZZER, frequencia);
     else noTone(PINO_BUZZER);
   }
+}
+
+void atualizarDisponibilidadeApi(bool disponivel) {
+  if (!disponivel && !falhaApi) inicioFalhaApiMs = millis();
+  falhaApi = !disponivel;
+  atualizarAlarmeLocal();
 }
 
 // Também atendido enquanto HTTP espera bytes: perder a API não congela a aquisição.
@@ -433,12 +437,14 @@ bool inicializarEthernet() {
   if (Ethernet.hardwareStatus() == EthernetNoHardware) {
     Serial.println(F("Ethernet Shield nao detectado!"));
     ethernetPronto = false;
+    atualizarDisponibilidadeApi(false);
     return false;
   }
 
   if (Ethernet.linkStatus() == LinkOFF) {
     Serial.println(F("Cabo Ethernet desconectado!"));
     ethernetPronto = false;
+    atualizarDisponibilidadeApi(false);
     return false;
   }
 
@@ -536,6 +542,7 @@ void sincronizarConfiguracaoAlarmes() {
   if (!conexao.connect(IP_API, PORTA_API)) {
     conexao.stop();
     Serial.println(F("Configuracao indisponivel; monitoramento local continua."));
+    atualizarDisponibilidadeApi(false);
     return;
   }
   conexao.println(F("GET /alertas/configuracao HTTP/1.0"));
@@ -568,12 +575,18 @@ void sincronizarConfiguracaoAlarmes() {
   conexao.stop();
   while (posCorpo > 0 && isspace((unsigned char)corpo[posCorpo - 1])) corpo[--posCorpo] = '\0';
   const char* codigo = strchr(status, ' ');
-  if (!excedeu && cabecalhosCompletos && codigo && atoi(codigo + 1) == 200 && posCorpo > 0 && corpo[posCorpo - 1] == '}' && aplicarConfiguracaoAlarmes(corpo)) return;
+  const bool respostaValida = !primeiraLinha && strncmp(status, "HTTP/", 5) == 0 &&
+    codigo && atoi(codigo + 1) >= 100 && atoi(codigo + 1) <= 599;
+  atualizarDisponibilidadeApi(respostaValida);
+  if (respostaValida && !excedeu && cabecalhosCompletos && atoi(codigo + 1) == 200 && posCorpo > 0 && corpo[posCorpo - 1] == '}' && aplicarConfiguracaoAlarmes(corpo)) return;
   Serial.println(F("Configuracao invalida/indisponivel; mantendo ultima configuracao valida."));
 }
 
 int enviarHttpPost(const char* json) {
-  if (!ethernetPronto) return -1;
+  if (!ethernetPronto) {
+    atualizarDisponibilidadeApi(false);
+    return -1;
+  }
   EthernetClient conexao;
   conexao.setConnectionTimeout(250);
 
@@ -581,6 +594,7 @@ int enviarHttpPost(const char* json) {
   if (!conexao.connect(IP_API, PORTA_API)) {
     Serial.println(F("Falha na conexao TCP com a API."));
     conexao.stop();
+    atualizarDisponibilidadeApi(false);
     return -1;
   }
 
@@ -625,14 +639,17 @@ int enviarHttpPost(const char* json) {
 
   if (!linhaStatusCompleta) {
     Serial.println(F("Sem linha de status HTTP completa."));
+    atualizarDisponibilidadeApi(false);
     return -1;
   }
 
   Serial.print(F("Resposta HTTP: "));
   Serial.println(linhaStatus);
   char* espaco = strchr(linhaStatus, ' ');
-  if (espaco == NULL) return -1;
-  return atoi(espaco + 1);
+  const int status = espaco ? atoi(espaco + 1) : -1;
+  const bool respostaValida = strncmp(linhaStatus, "HTTP/", 5) == 0 && status >= 100 && status <= 599;
+  atualizarDisponibilidadeApi(respostaValida);
+  return respostaValida ? status : -1;
 }
 
 void gerenciarEnvio() {

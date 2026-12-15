@@ -324,7 +324,7 @@
             }
           },
           "400": {
-            "description": "Informe exatamente 14 números dentro da faixa serializável."
+            "description": "Informe exatamente 7 números dentro da faixa serializável."
           },
           "503": {
             "description": "Terminal JTAG indisponível ou entrada rejeitada pela FPGA."
@@ -864,9 +864,9 @@
         "type": "object",
         "properties": {
           "entradas": {
-            "minItems": 14,
-            "maxItems": 14,
-            "description": "14 valores diários na ordem do modelo: cotas em cm, da mais antiga à mais recente, seguidas pelas chuvas em mm. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.",
+            "minItems": 7,
+            "maxItems": 7,
+            "description": "7 níveis da água em cm, da medição mais antiga à mais recente, sem chuva. O intervalo e o horizonte dependem do modelo instalado. Cada valor ×100 deve caber em inteiro de 32 bits com sinal.",
             "type": "array",
             "items": {
               "type": "number"
@@ -882,7 +882,7 @@
         "properties": {
           "previsaoCm": {
             "type": "number",
-            "description": "Previsão do modelo em centímetros.",
+            "description": "Saída do modelo, apresentada em centímetros pelo contrato da maquete. O modelo original de rio ainda não foi validado nessa unidade e escala.",
             "example": 35.2
           }
         },

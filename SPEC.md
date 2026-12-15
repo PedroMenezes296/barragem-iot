@@ -8,7 +8,7 @@ O Arduino Mega 2560 coleta a distância até a água com o HC-SR04 e dispõe de 
 
 Sem horário válido do RTC, a placa continua enviando as medições e o backend usa seu horário de recebimento como referência temporal.
 
-O painel também solicita previsões de nível a um modelo executado na FPGA, com entradas manuais ou cotas selecionadas do histórico. O backend faz a ponte com a JTAG UART no computador conectado à placa. Essa previsão não altera os alarmes da maquete; o comportamento de cada entrada e seus limites estão nas specs específicas.
+O painel também solicita estimativas de nível a um modelo executado na FPGA, com sete entradas manuais ou níveis selecionados do histórico. O backend faz a ponte com a JTAG UART no computador conectado à placa. O modelo original foi treinado com cotas diárias de rio e seu uso na maquete é experimental; o fluxo de treinamento local e os limites estão na spec do backend. Essa estimativa não altera os alarmes da maquete.
 
 Arduino e backend calculam o nível independentemente com referências compartilhadas. O alarme físico é decidido localmente pela placa, permitindo operação com a última configuração válida mesmo sem rede. O painel recebe notificações de atualização pelo backend e oferece seus próprios avisos visuais e sonoros.
 
@@ -18,7 +18,7 @@ O resistivo complementa o ultrassônico numa faixa superior de 4 cm, com posiç�
 
 As medições dependem da montagem e da calibração dos sensores. O percentual indica altura relativa da água, sem equivalência automática com volume armazenado. Os alarmes da maquete e a previsão de chuva não constituem uma avaliação de segurança de barragens reais.
 
-A aplicação possui integração com dados da API e um modo explícito de demonstração. A lista de eventos meteorológicos e a inscrição por e-mail permanecem demonstrativas. A pesquisa com ANA/HidroWeb não possui integração automática com o fluxo atual. Os arquivos do modelo treinado e a configuração de hardware Nios II são externos ao repositório; a execução da inferência depende deles e da placa programada.
+A aplicação possui integração com dados da API e um modo explícito de demonstração. A lista de eventos meteorológicos e a inscrição por e-mail permanecem demonstrativas. A pesquisa com ANA/HidroWeb não possui integração automática com o fluxo atual. `nn_nios/` contém o projeto Nios II e os pesos originais; `analise_redes_neurais.ipynb` registra o estudo do Rio Taquari. A inferência depende da placa programada. Não há modelo retreinado e validado para a maquete nem horizonte em segundos comprovado com os pesos originais.
 
 ## Documentação específica
 

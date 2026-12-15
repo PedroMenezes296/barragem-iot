@@ -12,7 +12,7 @@ import {
   type Interface as ReadlineInterface,
 } from 'node:readline';
 
-const N_ENTRADAS = 14;
+const N_ENTRADAS = 7;
 const tempoLimite = () => {
   const valor = Number(process.env.FPGA_TIMEOUT_MS ?? 10_000);
   return Number.isFinite(valor) && valor > 0 ? valor : 10_000;
